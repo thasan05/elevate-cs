@@ -41,19 +41,7 @@ async function currentSession(): Promise<AuthenticatedSession | null> {
 
 /** For Server Components. Redirects rather than throwing. */
 export async function requireAdminPage(
-  options: {
-    returnTo?: string
-    /**
-     * Set ONLY by the enrolment page itself.
-     *
-     * The enrolment page lives inside the guarded admin layout, so the guard
-     * runs on it too — and without this flag it would redirect a
-     * not-yet-enrolled user to the very page they are already on. An infinite
-     * loop that locks a privileged account out permanently, from the one
-     * screen that could fix it.
-     */
-    allowPendingEnrolment?: boolean
-  } = {},
+  options: { returnTo?: string } = {},
 ): Promise<AuthenticatedSession> {
   const session = await currentSession()
 

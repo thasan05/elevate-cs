@@ -10,13 +10,16 @@ export const dynamic = 'force-dynamic'
 /**
  * Second-factor enrolment.
  *
- * `allowPendingEnrolment` is the reason this page is reachable at all. The
- * guard redirects a not-yet-enrolled privileged user here — and the guard also
- * runs on this page. Without the flag it would redirect to the page it is
- * already on, locking the account out of the one screen that could fix it.
+ * This is the VOLUNTARY route: an already-enrolled user reaching it from the
+ * navigation to see the state of their second factor.
+ *
+ * The MANDATORY case no longer arrives here. A privileged account without a
+ * second factor is stopped by `EnrolmentGate`, which the admin layout renders
+ * in place of whatever page was asked for. Redirecting here instead caused
+ * three separate lockouts — see that component's header.
  */
 export default async function TwoFactorPage() {
-  const session = await requireAdminPage({ allowPendingEnrolment: true })
+  const session = await requireAdminPage({ returnTo: '/admin/security/two-factor' })
 
   const mandatory = requiresTwoFactor(session.role)
   const alreadyEnrolled = session.twoFactorSatisfied

@@ -1,0 +1,73 @@
+/*
+ * LEGAL PAGES — formal clause in the main column, plain-language translation
+ * in the margin.
+ *
+ * The genre is normally unreadable. Putting the human version alongside rather
+ * than instead of the formal text makes it readable without weakening it.
+ *
+ * For a defence-adjacent audience the privacy page is genuinely read, so it is
+ * treated as a designed editorial page rather than dumped legal text.
+ */
+
+.legal-updated {
+  margin-top: var(--space-3);
+}
+
+.clause-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.legal-clause {
+  display: grid;
+  gap: var(--space-2);
+  padding-block: var(--space-5);
+  border-top: 1px solid var(--border-hairline);
+}
+
+@media (min-width: 64rem) {
+  .legal-clause {
+    /* numeral · formal clause · plain-language margin */
+    grid-template-columns: 3rem minmax(0, 7fr) minmax(0, 3fr);
+    gap: var(--grid-gutter);
+    align-items: start;
+  }
+}
+
+.clause-number {
+  color: var(--text-tertiary);
+  font-size: 0.875rem;
+  padding-top: 0.35rem;
+}
+
+/*
+ * `body-base`, deliberately not `body-large`.
+ *
+ * Legal text set at 19px reads self-important, and the plain-language margin
+ * is what carries comprehension anyway.
+ */
+.legal-body {
+  margin-top: var(--space-2);
+  max-width: 68ch;
+  color: var(--text-secondary);
+}
+
+.legal-plain {
+  padding-top: var(--space-2);
+  border-top: 1px solid var(--border-hairline);
+}
+
+@media (min-width: 64rem) {
+  .legal-plain {
+    padding-top: 0.35rem;
+    padding-left: var(--space-3);
+    border-top: 0;
+    border-left: 2px solid var(--accent-rule);
+  }
+}
+
+.legal-plain p:last-child {
+  margin-top: var(--space-1);
+  color: var(--text-tertiary);
+}

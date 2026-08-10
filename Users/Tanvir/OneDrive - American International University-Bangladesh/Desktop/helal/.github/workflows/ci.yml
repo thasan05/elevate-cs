@@ -1,0 +1,260 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+# Cancel superseded runs on the same branch. A queue of stale runs costs money
+# and delays the one that matters.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  NODE_VERSION: '22'
+  PNPM_VERSION: '9'
+
+jobs:
+  # ---------------------------------------------------------------------------
+  # Fast gates. Fail in under two minutes so a typo does not wait on Postgres.
+  # ---------------------------------------------------------------------------
+  static:
+    name: Types, lint, format
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          version: ${{ env.PNPM_VERSION }}
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: pnpm
+
+      - run: pnpm install --frozen-lockfile
+
+      # The Prisma client is generated code that types depend on. Without this
+      # the typecheck fails on missing model types, which reads as a code
+      # error rather than a missing build step.
+      - run: pnpm db:generate
+
+      - name: Typecheck
+        run: pnpm typecheck
+
+      # `--max-warnings=0`. A warning nobody must fix is a warning everybody
+      # ignores, and the import boundaries are enforced as errors here.
+      - name: Lint
+        run: pnpm lint
+
+      - name: Format check
+        run: pnpm format:check
+
+  # ---------------------------------------------------------------------------
+  # Unit + the media pipeline. No database required — the destructive guard
+  # lives in `resetDatabase`, not in the suite setup, precisely so this can run
+  # on its own.
+  # ---------------------------------------------------------------------------
+  test-unit:
+    name: Unit and media pipeline
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          version: ${{ env.PNPM_VERSION }}
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: pnpm
+
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm db:generate
+
+      - name: Unit tests
+        run: pnpm test
+
+      # Runs separately and is named separately so a failure is unmistakable in
+      # the checks list. This is the priority-1 security control.
+      - name: EXIF stripping — security control
+        run: pnpm exec vitest run --config vitest.integration.config.ts tests/integration/media-pipeline.test.ts
+
+  # ---------------------------------------------------------------------------
+  # Database integration. The seven governance tests live here.
+  # ---------------------------------------------------------------------------
+  test-integration:
+    name: Governance, sessions, visibility
+    runs-on: ubuntu-latest
+
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: test
+          POSTGRES_PASSWORD: test
+          POSTGRES_DB: ahrr_test
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+
+    env:
+      # Deliberately contains none of the forbidden markers the setup guard
+      # checks for — `localhost` and `ahrr_test` are unmistakably disposable.
+      DATABASE_URL: postgresql://test:test@localhost:5432/ahrr_test
+      DIRECT_DATABASE_URL: postgresql://test:test@localhost:5432/ahrr_test
+      ALLOW_DESTRUCTIVE_TESTS: 'true'
+      AUTH_SECRET: ci-only-secret-value-at-least-32-characters
+      AUTH_TOKEN_PEPPER: ci-only-pepper-value-at-least-32-characters
+      IP_HASH_SALT: ci-only-salt-value-at-least-32-characters-long
+      NEXT_PUBLIC_SITE_URL: http://localhost:3000
+
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          version: ${{ env.PNPM_VERSION }}
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: pnpm
+
+      - run: pnpm install --frozen-lockfile
+
+      # `migrate deploy`, never `migrate dev`. The governance constraints live
+      # in a hand-authored migration; a schema push would silently skip it and
+      # every governance test would then pass against a database with no
+      # constraints — the worst possible false green.
+      - name: Apply migrations
+        run: pnpm db:migrate:deploy
+
+      - name: Verify governance constraints exist
+        run: |
+          psql "$DATABASE_URL" -tAc "
+            SELECT count(*) FROM pg_constraint
+             WHERE conname IN (
+               'testimonial_requires_written_consent',
+               'project_requires_text_permission',
+               'media_publication_preconditions',
+               'flagship_requires_full_narrative'
+             )" | grep -qx '4' \
+            || (echo '::error::Governance constraints are missing. The migration did not apply.' && exit 1)
+
+      - name: Integration tests
+        run: pnpm test:integration
+
+  # ---------------------------------------------------------------------------
+  # Build, accessibility, performance budgets.
+  # ---------------------------------------------------------------------------
+  build-and-audit:
+    name: Build, a11y, budgets
+    runs-on: ubuntu-latest
+    needs: [static]
+
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: test
+          POSTGRES_PASSWORD: test
+          POSTGRES_DB: ahrr_build
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+
+    env:
+      DATABASE_URL: postgresql://test:test@localhost:5432/ahrr_build
+      DIRECT_DATABASE_URL: postgresql://test:test@localhost:5432/ahrr_build
+      ALLOW_DESTRUCTIVE_TESTS: 'true'
+      AUTH_SECRET: ci-only-secret-value-at-least-32-characters
+      AUTH_URL: http://localhost:3000
+      AUTH_TOKEN_PEPPER: ci-only-pepper-value-at-least-32-characters
+      IP_HASH_SALT: ci-only-salt-value-at-least-32-characters-long
+      REVALIDATE_SECRET: ci-only-revalidate-secret-at-least-32-chars
+      NEXT_PUBLIC_SITE_URL: http://localhost:3000
+      UPSTASH_REDIS_REST_URL: http://localhost:8079
+      UPSTASH_REDIS_REST_TOKEN: ci-only-token
+      CLOUDINARY_CLOUD_NAME: ci
+      CLOUDINARY_API_KEY: ci
+      CLOUDINARY_API_SECRET: ci-only-secret-value-16chars
+      RESEND_API_KEY: ci-only-resend-key-16chars
+      EMAIL_FROM: ci@example.com
+      EMAIL_ENQUIRY_RECIPIENT: ci@example.com
+      RESEND_WEBHOOK_SECRET: ci-only-webhook-secret-16chars
+
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          version: ${{ env.PNPM_VERSION }}
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: pnpm
+
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm db:migrate:deploy
+      - run: pnpm db:seed
+
+      - name: Build
+        run: pnpm build
+
+      # Enforced, not reported. A budget that only warns is a suggestion, and
+      # the 120 KB initial-JS target is a brand requirement (02-DESIGN-SYSTEM
+      # §9.11) rather than an engineering preference.
+      - name: Bundle budget
+        run: pnpm exec size-limit
+
+      - name: Install Playwright browsers
+        run: pnpm exec playwright install --with-deps chromium
+
+      - name: Accessibility — axe across every route
+        run: pnpm test:a11y
+
+      - name: End-to-end
+        run: pnpm test:e2e
+
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: playwright-report
+          path: playwright-report/
+          retention-days: 7
+
+  # ---------------------------------------------------------------------------
+  # Supply chain.
+  # ---------------------------------------------------------------------------
+  security:
+    name: Dependencies and secrets
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          # Full history: a secret scanner needs to see every commit, not just
+          # the tip. Credentials are usually committed and then "removed".
+          fetch-depth: 0
+
+      - uses: pnpm/action-setup@v4
+        with:
+          version: ${{ env.PNPM_VERSION }}
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: pnpm
+
+      # `--ignore-scripts`. Install scripts execute arbitrary code from every
+      # transitive dependency; an audit job has no reason to run them.
+      - run: pnpm install --frozen-lockfile --ignore-scripts
+
+      - name: Audit
+        run: pnpm audit --audit-level=high
+
+      - name: Secret scan
+        uses: gitleaks/gitleaks-action@v2
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

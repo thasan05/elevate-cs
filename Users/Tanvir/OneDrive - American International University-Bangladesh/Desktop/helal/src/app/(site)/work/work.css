@@ -1,0 +1,204 @@
+/*
+ * WORK INDEX.
+ *
+ * A real table, densely set, with tabular figures and hairline rules. This is
+ * the page where "density is the luxury" is most literal: thirty-two rows in
+ * one scannable view says more about a career than six photographs.
+ */
+
+.work-header {
+  padding-bottom: var(--space-6);
+}
+
+.work-count {
+  margin-top: var(--space-3);
+  color: var(--text-secondary);
+}
+
+/* ── Filters ───────────────────────────────────────────────────────────── */
+
+.filter-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.filter-chip {
+  display: inline-flex;
+  align-items: center;
+  min-height: 2.75rem; /* WCAG 2.5.8 */
+  padding-inline: var(--space-2);
+  font-size: 0.9375rem;
+  color: var(--text-secondary);
+  text-decoration: none;
+  background: transparent;
+  border: 1px solid var(--border-interactive);
+  border-radius: var(--radius-sm);
+  transition:
+    border-color var(--duration-fast) var(--ease-standard),
+    background-color var(--duration-fast) var(--ease-standard),
+    color var(--duration-fast) var(--ease-standard);
+}
+
+.filter-chip:hover {
+  color: var(--text-primary);
+  border-color: var(--accent-rule);
+}
+
+/*
+ * Active state uses blueprint, not brass.
+ *
+ * Wayfinding lives in blueprint precisely so brass stays ceremonial — if the
+ * accent did double duty as both "prestige" and "you are here", it would stop
+ * reading as either. (P2 §2.2)
+ *
+ * `aria-current` carries the meaning; the fill is the visual echo.
+ */
+.filter-chip[aria-current] {
+  color: var(--text-primary);
+  border-color: var(--blueprint-600);
+  background: rgb(43 92 130 / 8%);
+  font-weight: 500;
+}
+
+/* ── Index table ───────────────────────────────────────────────────────── */
+
+.project-index {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.9375rem;
+}
+
+.project-index thead th {
+  padding: 0 var(--space-2) var(--space-2);
+  text-align: left;
+  font-family: var(--font-mono);
+  font-size: 0.6875rem;
+  font-weight: 500;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--text-tertiary);
+  border-bottom: 2px solid var(--border-interactive);
+}
+
+.project-index tbody th,
+.project-index tbody td {
+  padding: var(--space-2);
+  text-align: left;
+  vertical-align: baseline;
+  border-bottom: 1px solid var(--border-hairline);
+  font-weight: 400;
+}
+
+.project-index tbody th {
+  font-weight: 500;
+}
+
+.project-index tbody tr {
+  transition: background-color var(--duration-fast) var(--ease-standard);
+}
+
+.project-index tbody tr:hover {
+  background: var(--surface-raised);
+}
+
+.project-index-link {
+  color: var(--text-primary);
+  text-decoration: none;
+}
+
+.project-index tbody tr:hover .project-index-link {
+  text-decoration: underline;
+  text-decoration-color: var(--accent-rule);
+  text-decoration-thickness: 1px;
+  text-underline-offset: 4px;
+}
+
+.col-year {
+  width: 5rem;
+  color: var(--text-tertiary);
+}
+
+.col-client,
+.col-location,
+.col-scale {
+  color: var(--text-secondary);
+}
+
+.project-tier {
+  color: var(--accent-text);
+}
+
+/* Words, not a colour-coded pill. The restriction is information. */
+.restricted {
+  color: var(--text-tertiary);
+  font-style: italic;
+}
+
+/*
+ * MOBILE: the table REFLOWS to stacked cards. It never scrolls horizontally.
+ *
+ * A horizontally scrolling table is the most common responsive-table failure
+ * and it makes the page genuinely unusable on a phone — which is where a large
+ * share of this audience will first arrive.
+ */
+@media (max-width: 47.999rem) {
+  .project-index thead {
+    /* Hidden visually AND from assistive tech, because the reflowed rows
+       repeat the labels inline — announcing both would double every row. */
+    display: none;
+  }
+
+  .project-index,
+  .project-index tbody,
+  .project-index tr,
+  .project-index th,
+  .project-index td {
+    display: block;
+    width: 100%;
+  }
+
+  .project-index tr {
+    padding: var(--space-3) 0;
+    border-bottom: 1px solid var(--border-hairline);
+  }
+
+  .project-index tbody th,
+  .project-index tbody td {
+    padding: 0;
+    border: 0;
+  }
+
+  .project-index tbody th {
+    font-size: 1.0625rem;
+    margin-bottom: var(--space-05);
+  }
+
+  .col-year,
+  .col-client,
+  .col-location,
+  .col-scale {
+    display: inline;
+    font-size: 0.875rem;
+  }
+
+  /* A mono separator between inline facts — the fact-strip pattern, reused. */
+  .col-client::before,
+  .col-location::before,
+  .col-scale::before {
+    content: ' · ';
+    color: var(--text-tertiary);
+  }
+}
+
+.empty-state {
+  padding: var(--space-8);
+  text-align: center;
+  color: var(--text-secondary);
+  background: var(--surface-raised);
+  border: 1px solid var(--border-hairline);
+  border-radius: var(--radius-md);
+}

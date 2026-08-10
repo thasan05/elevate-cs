@@ -1,0 +1,75 @@
+/*
+ * ABOUT — the long read.
+ *
+ * Asymmetric drawing-sheet layout: prose at columns 2–8, marginalia at 10–12.
+ * The quietest page on the site, and the one that most depends on the
+ * marginalia doing real work rather than decorating.
+ */
+
+.about-opener {
+  text-align: left;
+}
+
+.about-title {
+  margin-top: var(--space-4);
+  max-width: 16ch;
+}
+
+.about-chapter + .about-chapter {
+  margin-top: var(--space-16);
+}
+
+.about-chapter-title {
+  margin-top: var(--space-1);
+}
+
+.about-body {
+  margin-top: var(--space-4);
+  color: var(--text-secondary);
+}
+
+.about-margin ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+@media (min-width: 64rem) {
+  .about-margin {
+    /* Aligned to the chapter's first baseline — the title-block position on a
+       drawing sheet, not an arbitrary offset. */
+    padding-top: 4.5rem;
+  }
+
+  .about-margin li + li {
+    margin-top: var(--space-1);
+  }
+}
+
+@media (max-width: 63.999rem) {
+  /* Inline, ruled, and horizontal — a 200px marginalia column at 768px is
+     unreadable, so it becomes a fact strip instead. An honest downgrade. */
+  .about-margin ul {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-1) var(--space-3);
+  }
+
+  .about-margin .margin-note {
+    margin-top: 0;
+    padding-top: 0;
+    border-top: 0;
+  }
+
+  .about-margin {
+    margin-top: var(--space-3);
+    padding-top: var(--space-2);
+    border-top: 1px solid var(--border-hairline);
+  }
+}
+
+.about-next {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2) var(--space-6);
+}

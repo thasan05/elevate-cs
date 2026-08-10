@@ -1,0 +1,117 @@
+/*
+ * EXPERTISE — the capability matrix.
+ *
+ * Stacked, not a grid of cards. A grid would make ten capabilities read as
+ * feature bullets; stacked, each gets its evidence beside it and the count
+ * carries real weight.
+ */
+
+.expertise-header {
+  padding-bottom: var(--space-6);
+}
+
+.expertise-lead {
+  margin-top: var(--space-4);
+  max-width: 54ch;
+  color: var(--text-secondary);
+}
+
+.capability-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  counter-reset: capability;
+}
+
+.capability {
+  padding-block: var(--space-8);
+  border-top: 1px solid var(--border-hairline);
+}
+
+.capability:first-child {
+  border-top: 2px solid var(--border-interactive);
+}
+
+.capability-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-4);
+}
+
+/*
+ * The count, set large.
+ *
+ * A small number is not hidden or softened — `2` for operations leadership is
+ * two COO roles, which the reader understands as significant. Presenting it
+ * plainly is what makes the large numbers credible.
+ */
+.capability-count {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  font-size: clamp(1.75rem, 1.2rem + 2vw, 2.75rem);
+  line-height: 1;
+  color: var(--accent-text);
+}
+
+.capability-method {
+  margin-top: var(--space-3);
+  max-width: 62ch;
+  color: var(--text-secondary);
+}
+
+.capability-evidence-label {
+  margin-top: var(--space-5);
+  padding-bottom: var(--space-1);
+  border-bottom: 1px solid var(--border-hairline);
+}
+
+.capability-evidence {
+  margin: 0 0 var(--space-3);
+  padding: 0;
+  list-style: none;
+}
+
+.capability-evidence > li {
+  border-bottom: 1px solid var(--border-hairline);
+}
+
+.capability-evidence a {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-2);
+  /* 44px row target. */
+  min-height: 2.75rem;
+  padding-block: var(--space-1);
+  color: var(--text-primary);
+  text-decoration: none;
+  transition: color var(--duration-fast) var(--ease-standard);
+}
+
+.capability-evidence a:hover {
+  color: var(--accent-text);
+  text-decoration: underline;
+  text-decoration-color: var(--accent-rule);
+  text-underline-offset: 4px;
+}
+
+.capability-evidence-meta {
+  color: var(--text-tertiary);
+  font-size: 0.8125rem;
+}
+
+/*
+ * The empty state is a STATEMENT, not an apology.
+ *
+ * Saying evidence awaits client permission is the same trust signal the
+ * project sheets make: it shows the permission process is real and respected,
+ * rather than implying the capability is thin.
+ */
+.capability-empty {
+  margin-top: var(--space-4);
+  padding-left: var(--space-2);
+  border-left: 2px solid var(--border-hairline);
+  max-width: 48ch;
+}

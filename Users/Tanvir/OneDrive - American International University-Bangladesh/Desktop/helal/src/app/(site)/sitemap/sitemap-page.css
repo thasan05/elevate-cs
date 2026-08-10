@@ -1,0 +1,91 @@
+/*
+ * SITEMAP — the drawing index sheet.
+ *
+ * Mono sheet numbers in the first column, hierarchy expressed by numbering
+ * (01.01) rather than by indentation — which is how a real drawing set does
+ * it, and which survives a screen reader intact.
+ */
+
+.sitemap-count {
+  margin-top: var(--space-3);
+}
+
+.sitemap-table {
+  width: 100%;
+  margin-top: var(--space-6);
+  border-collapse: collapse;
+  font-size: 0.9375rem;
+}
+
+.sitemap-table thead th {
+  padding: 0 var(--space-2) var(--space-2);
+  text-align: left;
+  font-family: var(--font-mono);
+  font-size: 0.6875rem;
+  font-weight: 500;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--text-tertiary);
+  border-bottom: 2px solid var(--border-interactive);
+}
+
+.sitemap-table tbody th,
+.sitemap-table tbody td {
+  padding: var(--space-1) var(--space-2);
+  text-align: left;
+  font-weight: 400;
+  border-bottom: 1px solid var(--border-hairline);
+}
+
+.sitemap-table tbody a {
+  display: inline-block;
+  /* Comfortable row target without inflating the table's density — this page
+     is meant to be scanned. */
+  padding-block: 0.5rem;
+  color: var(--text-primary);
+  text-decoration: none;
+}
+
+.sitemap-table tbody a:hover {
+  color: var(--accent-text);
+  text-decoration: underline;
+  text-decoration-color: var(--accent-rule);
+  text-underline-offset: 4px;
+}
+
+.sitemap-code {
+  width: 5rem;
+  color: var(--text-tertiary);
+}
+
+.sitemap-type {
+  width: 8rem;
+  color: var(--text-tertiary);
+}
+
+/* A hairline stub rather than an indent. Indentation would be invisible to a
+   screen reader; the sub-number already carries the hierarchy for everyone. */
+.sitemap-child a {
+  padding-left: var(--space-3);
+  position: relative;
+}
+
+.sitemap-child a::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  top: 50%;
+  width: var(--space-2);
+  height: 1px;
+  background: var(--border-hairline);
+}
+
+@media (max-width: 47.999rem) {
+  .sitemap-type {
+    display: none;
+  }
+
+  .sitemap-code {
+    width: 4rem;
+  }
+}

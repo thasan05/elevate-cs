@@ -1,0 +1,271 @@
+/*
+ * PROJECT SHEET.
+ *
+ * The drawing-set layout: content block plus a persistent title-block margin.
+ * Sheet numbering (A-01…) is the device that makes a long page navigable and
+ * is the strongest cheap signal of the fair-face concept.
+ */
+
+.sheet-hero {
+  background: var(--surface-page);
+  color: var(--text-primary);
+  padding-block: var(--space-8) var(--space-12);
+}
+
+@media (min-width: 64rem) {
+  .sheet-hero {
+    padding-block: var(--space-10) var(--space-16);
+  }
+}
+
+.sheet-breadcrumb {
+  font-size: 0.875rem;
+  color: var(--text-tertiary);
+  margin-bottom: var(--space-6);
+}
+
+.sheet-breadcrumb a {
+  color: var(--text-secondary);
+  text-decoration: none;
+}
+
+.sheet-breadcrumb a:hover {
+  color: var(--accent-text);
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+
+.sheet-title {
+  margin-top: var(--space-2);
+  max-width: 20ch;
+}
+
+.sheet-location {
+  margin-top: var(--space-3);
+  color: var(--text-secondary);
+}
+
+/* ── Layout ────────────────────────────────────────────────────────────── */
+
+.sheet-layout {
+  display: grid;
+  gap: var(--space-8);
+}
+
+@media (min-width: 64rem) {
+  .sheet-layout {
+    /* Content 8 parts, margin 3 — the drawing-sheet proportion. */
+    grid-template-columns: minmax(0, 8fr) minmax(0, 3fr);
+    gap: var(--grid-gutter);
+  }
+}
+
+.sheet-section + .sheet-section {
+  margin-top: var(--space-10);
+}
+
+.sheet-section .section-marker {
+  margin-bottom: var(--space-1);
+}
+
+.sheet-section .prose {
+  margin-top: var(--space-4);
+  color: var(--text-secondary);
+}
+
+/*
+ * A-03 gets more air than any other sheet.
+ *
+ * Signalling importance by whitespace rather than by a badge or a colour —
+ * the constraint section is what proves competence to a peer, and the layout
+ * should say so without shouting.
+ */
+.sheet-constraint {
+  padding-left: var(--space-3);
+  border-left: 2px solid var(--accent-rule);
+}
+
+@media (min-width: 64rem) {
+  .sheet-constraint {
+    padding-left: var(--space-4);
+  }
+}
+
+/* ── Facts ─────────────────────────────────────────────────────────────── */
+
+.fact-table {
+  margin-top: var(--space-4);
+  border-top: 1px solid var(--border-hairline);
+}
+
+.fact-table > div {
+  display: grid;
+  gap: var(--space-05);
+  padding-block: var(--space-2);
+  border-bottom: 1px solid var(--border-hairline);
+}
+
+@media (min-width: 40rem) {
+  .fact-table > div {
+    grid-template-columns: 10rem minmax(0, 1fr);
+    gap: var(--space-3);
+    align-items: baseline;
+  }
+}
+
+.fact-table dt {
+  font-family: var(--font-mono);
+  font-size: 0.6875rem;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--text-tertiary);
+}
+
+.fact-table dd {
+  margin: 0;
+  color: var(--text-primary);
+}
+
+/* ── Statistics ────────────────────────────────────────────────────────── */
+
+.sheet-stats {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-5) var(--space-4);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+@media (min-width: 48rem) {
+  .sheet-stats {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}
+
+.sheet-stats .rule-brass {
+  margin-block: var(--space-1);
+}
+
+.sheet-stat-unit {
+  font-size: 0.5em;
+  color: var(--text-tertiary);
+}
+
+/* ── Restriction notice ────────────────────────────────────────────────── */
+
+/*
+ * Deliberately NOT styled as a warning. No amber, no icon, no alert box.
+ * It is a statement of professional practice, and dressing it as a problem
+ * would invert the meaning.
+ */
+.sheet-restricted p {
+  margin-top: var(--space-3);
+  max-width: 56ch;
+  color: var(--text-secondary);
+}
+
+/* ── Sheet index ───────────────────────────────────────────────────────── */
+
+.sheet-index {
+  align-self: start;
+}
+
+@media (min-width: 64rem) {
+  .sheet-index {
+    position: sticky;
+    top: 7rem; /* clears the sticky header */
+  }
+}
+
+.sheet-index-title {
+  padding-bottom: var(--space-1);
+  border-bottom: 1px solid var(--border-hairline);
+}
+
+.sheet-index ol {
+  margin: var(--space-2) 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.sheet-index li + li {
+  margin-top: var(--space-05);
+}
+
+.sheet-index a {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-1);
+  /* 44px target even though the text is small. */
+  min-height: 2.75rem;
+  font-size: 0.9375rem;
+  color: var(--text-secondary);
+  text-decoration: none;
+}
+
+.sheet-index a:hover {
+  color: var(--accent-text);
+}
+
+.sheet-index .data {
+  color: var(--text-tertiary);
+  font-size: 0.75rem;
+}
+
+/* Anchor jumps land below the sticky header rather than under it. */
+:target {
+  scroll-margin-top: 7rem;
+}
+
+/* ── Related ───────────────────────────────────────────────────────────── */
+
+.related-list {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: var(--space-4);
+  margin: var(--space-6) 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+@media (min-width: 48rem) {
+  .related-list {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: var(--grid-gutter);
+  }
+}
+
+.related-link {
+  display: grid;
+  gap: var(--space-05);
+  padding-top: var(--space-3);
+  border-top: 1px solid var(--border-interactive);
+  color: inherit;
+  text-decoration: none;
+  transition: border-color var(--duration-fast) var(--ease-standard);
+}
+
+.related-link:hover {
+  border-color: var(--accent-rule);
+}
+
+.related-link:hover .heading-4 {
+  text-decoration: underline;
+  text-decoration-color: var(--accent-rule);
+  text-underline-offset: 4px;
+}
+
+.related-link .data {
+  color: var(--text-tertiary);
+}
+
+/* ── CTA ───────────────────────────────────────────────────────────────── */
+
+.sheet-cta {
+  text-align: center;
+}
+
+.sheet-cta .button {
+  margin-top: var(--space-4);
+}

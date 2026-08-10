@@ -1,0 +1,274 @@
+/*
+ * LAYOUT — containers, bands, the drawing-sheet grid.
+ *
+ * Implements 02-DESIGN-SYSTEM.md §4.
+ *
+ * THE SIGNATURE MOVE IS ASYMMETRY (§4.3). The default editorial layout is
+ * NOT centred: the text block sits at columns 2–8 of 12, leaving 9–12 as a
+ * persistent right margin carrying eyebrows, dates, section markers and
+ * marginalia. That produces a drawing-sheet composition — content block plus
+ * title block — and it is the gesture that makes the site memorable.
+ *
+ * Centred symmetry is reserved for exactly two ceremonial contexts: chapter
+ * openers and the contact page.
+ */
+
+/* ── Containers ────────────────────────────────────────────────────────── */
+
+.container {
+  width: 100%;
+  margin-inline: auto;
+  padding-inline: var(--page-margin);
+}
+
+.container-wide {
+  max-width: calc(var(--container-wide) + var(--page-margin) * 2);
+}
+
+.container-text {
+  max-width: calc(var(--container-text) + var(--page-margin) * 2);
+}
+
+.container-narrow {
+  max-width: calc(var(--container-narrow) + var(--page-margin) * 2);
+}
+
+.container-full {
+  max-width: none;
+  padding-inline: 0;
+}
+
+/* ── Bands ─────────────────────────────────────────────────────────────── */
+
+/*
+ * A section boundary must be signalled by AT LEAST TWO of: whitespace step,
+ * ground-colour change, hairline rule, register switch. One signal alone
+ * reads as accidental. (§4.4)
+ */
+.band {
+  background: var(--surface-page);
+  color: var(--text-primary);
+  padding-block: var(--space-10);
+}
+
+@media (min-width: 48rem) {
+  .band {
+    padding-block: var(--space-12);
+  }
+}
+
+@media (min-width: 64rem) {
+  .band {
+    padding-block: var(--space-16);
+  }
+}
+
+.band-raised {
+  background: var(--surface-raised);
+}
+
+.band-chapter {
+  padding-block: var(--space-20);
+}
+
+@media (min-width: 64rem) {
+  .band-chapter {
+    padding-block: var(--space-24);
+  }
+}
+
+.band-ruled {
+  border-block: 1px solid var(--border-hairline);
+}
+
+/* ── Grid ──────────────────────────────────────────────────────────────── */
+
+.grid {
+  display: grid;
+  grid-template-columns: repeat(var(--grid-columns), minmax(0, 1fr));
+  gap: var(--grid-gutter);
+}
+
+/*
+ * THE DRAWING SHEET.
+ *
+ * Content at columns 2–8, margin at 10–12. Below `lg` the right margin has
+ * nowhere to go, so it reflows INLINE, immediately after the element it
+ * annotates and labelled in mono — see `.margin-note` below. That single
+ * rule is what makes the whole right-margin system responsive, and it is
+ * applied identically everywhere. (03-UI-UX-BLUEPRINT §17 rule 1)
+ */
+.sheet {
+  display: grid;
+  grid-template-columns: repeat(var(--grid-columns), minmax(0, 1fr));
+  gap: var(--grid-gutter);
+}
+
+.sheet > .sheet-content {
+  grid-column: 1 / -1;
+}
+
+.sheet > .sheet-margin {
+  grid-column: 1 / -1;
+}
+
+@media (min-width: 64rem) {
+  .sheet > .sheet-content {
+    grid-column: 2 / 9;
+  }
+
+  .sheet > .sheet-margin {
+    grid-column: 10 / -1;
+  }
+}
+
+/*
+ * MARGINALIA — dates, places, project references, one-line facts.
+ *
+ * Sits at the baseline of the paragraph it annotates. This is the drawing-
+ * sheet title block applied to prose, and it is what gives a text-only page
+ * visual rhythm without any imagery — which is exactly what the launch state
+ * requires, since no photography exists.
+ */
+.margin-note {
+  font-family: var(--font-mono);
+  font-size: 0.75rem;
+  line-height: 1.5;
+  letter-spacing: 0.06em;
+  color: var(--text-tertiary);
+  text-transform: uppercase;
+}
+
+@media (max-width: 63.999rem) {
+  /* Inline, labelled, after its paragraph. An honest downgrade: a 200px
+     marginalia column at 768px is unreadable. */
+  .margin-note {
+    margin-top: var(--space-2);
+    padding-top: var(--space-1);
+    border-top: 1px solid var(--border-hairline);
+  }
+}
+
+/*
+ * SECTION MARKER — `§ 03 — SELECTED WORK` in the right margin, aligned to
+ * the section's first baseline.
+ *
+ * Recurs site-wide. The strongest cheap signal of the fair-face concept:
+ * it is a drawing-sheet title block, and it costs nothing.
+ */
+.section-marker {
+  font-family: var(--font-mono);
+  font-size: 0.6875rem;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--text-tertiary);
+}
+
+@media (max-width: 47.999rem) {
+  /* Below md the marker becomes an ordinary eyebrow — there is no margin
+     to put it in, and faking one would crowd the content. */
+  .section-marker {
+    display: block;
+    margin-bottom: var(--space-2);
+  }
+}
+
+/* ── Backgrounds ───────────────────────────────────────────────────────── */
+
+/*
+ * RULED FIELD — the actual 12-column grid, rendered at 3% opacity.
+ *
+ * Precision claimed but not shown is just a claim. This is Law 1 of the
+ * concept made literal: structure IS the ornament.
+ */
+.field-ruled {
+  position: relative;
+  isolation: isolate;
+}
+
+.field-ruled::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  opacity: 0.03;
+  background-image: repeating-linear-gradient(
+    to right,
+    currentcolor 0,
+    currentcolor 1px,
+    transparent 1px,
+    transparent calc(100% / var(--grid-columns))
+  );
+}
+
+/*
+ * DRAWING FIELD — 45° hatch, the way a section cut is filled on a drawing.
+ *
+ * Reserved for chapter openers. MAXIMUM THREE OCCURRENCES SITE-WIDE:
+ * overuse converts a sophisticated device into a theme, which is exactly
+ * the failure that got the "Blueprint" concept demoted to a texture in the
+ * first place. (P2 §1.1)
+ */
+.field-drawing {
+  position: relative;
+  isolation: isolate;
+}
+
+.field-drawing::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  opacity: 0.05;
+  background-image: repeating-linear-gradient(
+    45deg,
+    currentcolor 0,
+    currentcolor 1px,
+    transparent 1px,
+    transparent 6px
+  );
+}
+
+/* ── Reveal ────────────────────────────────────────────────────────────── */
+
+/*
+ * Section reveal: TRANSFORM ONLY. 16px rise, once, on viewport entry.
+ *
+ * ── WHY NO OPACITY FADE ──────────────────────────────────────────────────
+ * The original version faded opacity 0 → 1. The accessibility suite caught the
+ * consequence: while text is partially transparent its rendered colour blends
+ * with the background, so `--text-tertiary` (5.37:1 when opaque) measured
+ * 4.29:1 mid-animation — a real WCAG 1.4.3 failure, not a testing artefact.
+ *
+ * Anyone scrolling slowly, or using a magnifier, genuinely reads that text
+ * below threshold. Phase 2 §8 already warned against fading prose in; this is
+ * the same mistake reaching small labels.
+ *
+ * A rise without a fade is still a reveal, is simpler, and never renders text
+ * at a contrast the design system does not guarantee.
+ *
+ * `animation-timeline: view()` where supported — no JavaScript, no observer,
+ * and it cannot desynchronise from scroll. Content is in the DOM and visible
+ * to crawlers and screen readers at first paint regardless of animation state;
+ * nothing is ever gated behind a reveal. (P2 §8.1 law 4)
+ */
+@supports (animation-timeline: view()) {
+  @media (prefers-reduced-motion: no-preference) {
+    [data-reveal] {
+      animation: reveal-rise linear both;
+      animation-timeline: view();
+      animation-range: entry 5% entry 40%;
+    }
+  }
+}
+
+@keyframes reveal-rise {
+  from {
+    transform: translateY(var(--distance-standard));
+  }
+  to {
+    transform: none;
+  }
+}

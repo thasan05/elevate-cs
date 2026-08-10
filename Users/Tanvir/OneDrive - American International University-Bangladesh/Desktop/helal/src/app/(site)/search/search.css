@@ -1,0 +1,99 @@
+/*
+ * SEARCH.
+ *
+ * The input is set large — searching should feel like a deliberate act rather
+ * than an afterthought tucked into a corner.
+ */
+
+.search-form {
+  margin-top: var(--space-6);
+}
+
+.search-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  margin-top: var(--space-1);
+}
+
+.search-row input {
+  flex: 1 1 16rem;
+  min-height: 3.5rem;
+  padding-inline: var(--space-2);
+  /* Large, and never below 16px — iOS zooms the viewport on focus otherwise,
+     which is disorienting mid-search. */
+  font-size: 1.25rem;
+  color: var(--text-primary);
+  background: transparent;
+  border: 0;
+  /* A 2px brass underline instead of a box. Consistent with the drawing
+     vocabulary, and it keeps the field from reading as a form control on a
+     page that is not a form. */
+  border-bottom: 2px solid var(--accent-rule);
+  border-radius: 0;
+}
+
+.search-row input:focus-visible {
+  outline-offset: 4px;
+}
+
+.search-count {
+  margin-top: var(--space-4);
+}
+
+.search-group {
+  margin-top: var(--space-6);
+}
+
+.search-results {
+  margin: var(--space-2) 0 0;
+  padding: 0;
+  list-style: none;
+  border-top: 1px solid var(--border-hairline);
+}
+
+.search-results > li {
+  border-bottom: 1px solid var(--border-hairline);
+}
+
+.search-results a {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-2);
+  /* 44px row target. */
+  min-height: 3.25rem;
+  padding-block: var(--space-2);
+  color: var(--text-primary);
+  text-decoration: none;
+}
+
+.search-results a:hover {
+  color: var(--accent-text);
+  text-decoration: underline;
+  text-decoration-color: var(--accent-rule);
+  text-underline-offset: 4px;
+}
+
+.search-context {
+  color: var(--text-tertiary);
+  font-size: 0.8125rem;
+}
+
+.search-empty {
+  margin-top: var(--space-4);
+  padding: var(--space-5);
+  background: var(--surface-raised);
+  border-left: 2px solid var(--border-interactive);
+  border-radius: var(--radius-sm);
+}
+
+.search-suggestions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1) var(--space-5);
+  margin: var(--space-2) 0 0;
+  padding: 0;
+  list-style: none;
+}

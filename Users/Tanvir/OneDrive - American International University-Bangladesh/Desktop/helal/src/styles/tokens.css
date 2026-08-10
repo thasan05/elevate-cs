@@ -1,0 +1,367 @@
+/*
+ * DESIGN TOKENS
+ *
+ * Direct implementation of 02-DESIGN-SYSTEM.md. Every value here traces to a
+ * decision recorded there; none was chosen at implementation time.
+ *
+ * The concept is FAIR FACE — concrete poured to be seen, where the formwork,
+ * the tie-holes and the joints remain visible in the finished surface. Nothing
+ * is applied on top. That is why this file contains no gradients, no shadows
+ * doing decorative work, and no radius above 4px: the grid, the hairline and
+ * the alignment ARE the ornament.
+ *
+ * CONTRAST RATIOS IN THE COMMENTS ARE COMPUTED, NOT ESTIMATED (P2 §2.6).
+ * Do not substitute a value for one that "looks similar" — the split between
+ * identity brass and functional brass exists precisely because the prettier
+ * one fails WCAG as body text.
+ */
+
+:root {
+  /* ───────────────────────────────────────────────────────────────────────
+     INK — structure, depth, dark-mode ground.
+     Wet slate, cured concrete in shadow, structural steel.
+     ─────────────────────────────────────────────────────────────────────── */
+  --ink-900: #0e1215; /* dark ground. NOT pure black: halation on OLED */
+  --ink-800: #151b20; /* raised surface: cards, scrolled nav */
+  --ink-700: #1e262c; /* elevated: modals, dropdowns, hover fills */
+  --ink-600: #2a343b; /* dark-mode DECORATIVE hairline only — 1.48:1 */
+  --slate-600: #39454e; /* light: secondary heading 9.12:1 */
+  --slate-500: #5b6771; /* light: body-secondary + interactive border 5.37:1 */
+  --slate-400: #8a959d; /* dark: tertiary 6.15:1 — FAILS on light (2.84:1) */
+  --slate-300: #aeb7bd; /* dark: secondary 9.24:1 */
+
+  /* ───────────────────────────────────────────────────────────────────────
+     LIMESTONE — light ground, editorial paper.
+     Fair-face concrete in daylight, drawing paper, aggregate dust.
+
+     Warm off-white, never #FFFFFF: pure white is the default of every
+     unconsidered website, glares in Dhaka daylight, and turns brass sour.
+     ─────────────────────────────────────────────────────────────────────── */
+  --lime-050: #f8f6f3; /* page ground */
+  --lime-100: #f0ede8; /* raised: cards, quiet bands */
+  --lime-200: #e3dfd8; /* sunken: inputs, table zebra */
+  --lime-300: #cfcac1; /* DECORATIVE hairline only — 1.51:1 */
+  --lime-400: #b4ada1; /* disabled fills, image placeholder */
+
+  /* ───────────────────────────────────────────────────────────────────────
+     BRASS — the sole accent. Surveying instruments, theodolite fittings,
+     commemorative plaques, door furniture in delivered buildings.
+
+     SPLIT DELIBERATELY. `brass-500` is the brand brass and is NOT readable
+     as body text on light (3.24:1). Identity brass draws rules and marks;
+     functional brass carries text. Substituting one for the other is the
+     exact trap that produces beautiful, inaccessible executive sites.
+     ─────────────────────────────────────────────────────────────────────── */
+  --brass-700: #6e5330; /* FUNCTIONAL, light: links, button fill — 6.61:1 */
+  --brass-600: #8a6a40; /* light accent text ≥16px — 4.62:1 */
+  --brass-500: #a98252; /* IDENTITY: rules, keylines, marks. UI/large only */
+  --brass-400: #c6a374; /* FUNCTIONAL, dark: 7.97:1 on ink-900 */
+  --brass-300: #dcc29c; /* dark accent on raised surfaces — 10.12:1 */
+  --brass-200: #eadbbf; /* dark subtle wash, ≤8% opacity */
+
+  /* ───────────────────────────────────────────────────────────────────────
+     BLUEPRINT — informational only. Diazo print, drawing-set annotation.
+
+     Exists so brass never does double duty as both "prestige" and "you are
+     here". All wayfinding and focus lives here, keeping brass ceremonial.
+     ─────────────────────────────────────────────────────────────────────── */
+  --blueprint-800: #12304e; /* focus ring, light — 12.49:1 */
+  --blueprint-700: #1a415f; /* informational text, light — 9.91:1 */
+  --blueprint-600: #2b5c82; /* inline links, active filter — 6.59:1 */
+  --blueprint-400: #6e9cc4; /* focus ring + links, dark — 6.47:1 */
+  --blueprint-300: #9cbedc; /* informational emphasis, dark — 9.69:1 */
+
+  /* ───────────────────────────────────────────────────────────────────────
+     SEMANTIC — earth-desaturated on purpose. A saturated #FF3B30 would be
+     the loudest colour on a site where brass sits at 2% coverage, visually
+     outranking the client's own name.
+
+     WARNING is hue-adjacent to brass, so it NEVER ships without its icon
+     and label, and the two never appear in the same component.
+     ─────────────────────────────────────────────────────────────────────── */
+  --success-700: #2a5f46; /* 6.89:1 on lime-050 */
+  --success-400: #6fa98c; /* 6.93:1 on ink-900 */
+  --warning-700: #8a5e17; /* 5.27:1 */
+  --warning-400: #d9a85c; /* 8.70:1 */
+  --error-700: #8e2f2a; /* 7.52:1 */
+  --error-400: #e0857f; /* 7.02:1 */
+
+  /* ───────────────────────────────────────────────────────────────────────
+     SPACING — 8px base, 4px micro for optical correction only.
+
+     Rule: vertical space BETWEEN two elements always exceeds the space
+     WITHIN either. Proximity is the primary grouping mechanism.
+     ─────────────────────────────────────────────────────────────────────── */
+  --space-05: 0.25rem; /* 4  — optical nudges only */
+  --space-1: 0.5rem; /* 8  */
+  --space-2: 1rem; /* 16 — default internal gap */
+  --space-3: 1.5rem; /* 24 — card padding (mobile) */
+  --space-4: 2rem; /* 32 — card padding (desktop) */
+  --space-5: 2.5rem; /* 40 */
+  --space-6: 3rem; /* 48 */
+  --space-8: 4rem; /* 64 */
+  --space-10: 5rem; /* 80 — section padding (mobile) */
+  --space-12: 6rem; /* 96 — section padding (tablet) */
+  --space-16: 8rem; /* 128 — section padding (desktop) */
+  --space-20: 10rem; /* 160 — chapter separation */
+  --space-24: 12rem; /* 192 — chapter opener */
+  --space-32: 16rem; /* 256 — THE VIEW register, editorial silence */
+
+  /* ───────────────────────────────────────────────────────────────────────
+     GRID & CONTAINERS
+
+     `container-text` at 720px yields ~66ch at body-large — the single most
+     impactful readability rule in the system. Beyond ~75ch the eye loses
+     the line return.
+     ─────────────────────────────────────────────────────────────────────── */
+  --container-wide: 82.5rem; /* 1320 — project grids, timeline, tables */
+  --container-text: 45rem; /* 720  — all long-form reading */
+  --container-narrow: 35rem; /* 560  — forms, pull quotes */
+
+  /*
+   * MOBILE-FIRST: the base is the SMALLEST grid — 4 columns, 16px gutter.
+   *
+   * An earlier version left the desktop values here (12 columns, 32px gutter).
+   * At 320px that is 11 gaps × 32px = 352px of gutter inside a 272px content
+   * box, so every `.sheet` grid overflowed and the page scrolled sideways —
+   * a WCAG 1.4.10 failure the accessibility suite caught at exactly 320px.
+   *
+   * The wider grids are layered on in the min-width queries below.
+   */
+  --grid-columns: 4;
+  --grid-gutter: 1rem;
+  --page-margin: 1.25rem;
+
+  /* ───────────────────────────────────────────────────────────────────────
+     RADIUS — near-square geometry is the whole point.
+
+     12px+ reads friendly-consumer-app. 0px everywhere reads brutalist and
+     cold. 2–4px reads MACHINED: an intentional chamfer, not a soft toy.
+     ─────────────────────────────────────────────────────────────────────── */
+  --radius-sm: 2px; /* buttons, inputs, chips */
+  --radius-md: 4px; /* modals, dropdowns, cards */
+  --radius-full: 999px; /* avatars ONLY */
+
+  /* ───────────────────────────────────────────────────────────────────────
+     ELEVATION — used sparingly. Fair-face concrete is matte; borders do the
+     work. Shadows are always neutral-hued, never coloured.
+     ─────────────────────────────────────────────────────────────────────── */
+  --elevation-1: 0 1px 2px rgb(14 18 21 / 4%), 0 2px 8px rgb(14 18 21 / 4%);
+  --elevation-2: 0 2px 4px rgb(14 18 21 / 5%), 0 8px 24px rgb(14 18 21 / 6%);
+  --elevation-3: 0 4px 8px rgb(14 18 21 / 6%), 0 24px 56px rgb(14 18 21 / 10%);
+
+  /* ───────────────────────────────────────────────────────────────────────
+     MOTION — restraint IS the expression of seniority.
+
+     No spring or bounce easing anywhere. Overshoot is playful; playful is
+     not the brief. Maximum displacement 24px.
+     ─────────────────────────────────────────────────────────────────────── */
+  --duration-instant: 90ms; /* press feedback */
+  --duration-fast: 180ms; /* colour, border, opacity on hover */
+  --duration-base: 240ms; /* standard transitions */
+  --duration-slow: 320ms; /* entrances, menu open */
+  --duration-slower: 480ms; /* image scale, large reveals */
+  --duration-deliberate: 720ms; /* hero reveal only */
+
+  --ease-standard: cubic-bezier(0.4, 0, 0.2, 1);
+  --ease-out: cubic-bezier(0.16, 1, 0.3, 1); /* decisive, no overshoot */
+  --ease-in: cubic-bezier(0.4, 0, 1, 1);
+  --ease-precise: cubic-bezier(0.22, 0.61, 0.36, 1); /* timeline, count-up */
+
+  --distance-micro: 8px;
+  --distance-standard: 16px;
+  --distance-max: 24px;
+}
+
+/* ═══════════════════════════════════════════════════════════════════════════
+   SEMANTIC SURFACE ROLES
+   ═══════════════════════════════════════════════════════════════════════════
+
+   Components reference these, never the raw ramps. Switching register or
+   colour scheme reassigns the role; nothing downstream changes.
+
+   LIGHT is the default because THE VIEW register — the long-form reading —
+   belongs on paper. Extended reading on a dark ground measurably degrades
+   sustained comfort. (P2 §2.5)
+   ═══════════════════════════════════════════════════════════════════════════ */
+
+/*
+ * `view` is the DEFAULT register, so it declares nothing of its own.
+ *
+ * An earlier version re-declared the light values on `[data-register='view']`.
+ * That selector outranks the `prefers-color-scheme` block, so a section marked
+ * `view` NEVER honoured the viewer's dark-mode preference — the accessibility
+ * suite caught it as a 2.21:1 failure where a dark-mode link colour landed on
+ * a stuck-light background.
+ *
+ * Register and colour scheme are orthogonal:
+ *   view   — follows the viewer's theme (light by default)
+ *   record — always ink, in both themes, by design
+ */
+:root {
+  --surface-page: var(--lime-050);
+  --surface-raised: var(--lime-100);
+  --surface-sunken: var(--lime-200);
+
+  --text-primary: var(--ink-900); /* 17.44:1 — AAA */
+  --text-secondary: var(--slate-600); /* 9.12:1  — AAA */
+  --text-tertiary: var(--slate-500); /* 5.37:1  — AA, ≥16px */
+
+  --accent-text: var(--brass-700); /* 6.61:1 */
+  --accent-rule: var(--brass-500); /* identity brass, non-text */
+
+  --border-hairline: var(--lime-300); /* decorative */
+  --border-interactive: var(--slate-500); /* 5.37:1 — meets the 3:1 UI floor */
+
+  --focus-ring: var(--blueprint-800);
+  --focus-offset: var(--lime-050);
+
+  /* Feedback colours are ROLES, not raw ramp values. Using `--error-700`
+     directly in a component hardcodes the light-mode variant, which then fails
+     contrast the moment the surface goes dark. */
+  --text-error: var(--error-700);
+  --text-success: var(--success-700);
+  --text-warning: var(--warning-700);
+}
+
+/*
+ * THE RECORD register — projects, timeline, clients, statistics.
+ * Dark ground makes figures and photography read as consequential.
+ *
+ * Applied per-section with `data-register="record"`, so a single page
+ * alternates registers as the argument requires. That alternation IS the
+ * rhythm of the site (P2 §1.2): the Record earns the View, the View gives
+ * the Record meaning.
+ */
+[data-register='record'] {
+  --surface-page: var(--ink-900);
+  --surface-raised: var(--ink-800);
+  --surface-sunken: var(--ink-900);
+
+  --text-primary: var(--lime-050); /* 17.44:1 */
+  --text-secondary: var(--slate-300); /* 9.24:1  */
+  --text-tertiary: var(--slate-400); /* 6.15:1  */
+
+  --accent-text: var(--brass-400); /* 7.97:1 */
+  --accent-rule: var(--brass-500);
+
+  /* Hairlines invert in weight perception: 1px ink-600 reads too faint at
+     1.48:1, so STRUCTURAL dividers step up on dark. */
+  --border-hairline: var(--ink-600);
+  --border-interactive: var(--slate-400);
+
+  --focus-ring: var(--blueprint-400);
+  --focus-offset: var(--ink-900);
+
+  --text-error: var(--error-400);
+  --text-success: var(--success-400);
+  --text-warning: var(--warning-400);
+}
+
+/*
+ * Viewer-chosen dark mode.
+ *
+ * Both modes are first-class — there is no "unsupported" mode. Dark is
+ * desaturated one step because saturated colour on a dark ground blooms.
+ */
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme='light']) {
+    --surface-page: var(--ink-900);
+    --surface-raised: var(--ink-800);
+    --surface-sunken: var(--ink-900);
+
+    --text-primary: var(--lime-050);
+    --text-secondary: var(--slate-300);
+    --text-tertiary: var(--slate-400);
+
+    --accent-text: var(--brass-400);
+    --accent-rule: var(--brass-500);
+
+    --border-hairline: var(--ink-600);
+    --border-interactive: var(--slate-400);
+
+    --focus-ring: var(--blueprint-400);
+    --focus-offset: var(--ink-900);
+
+    --text-error: var(--error-400);
+    --text-success: var(--success-400);
+    --text-warning: var(--warning-400);
+  }
+}
+
+:root[data-theme='dark'] {
+  --surface-page: var(--ink-900);
+  --surface-raised: var(--ink-800);
+  --surface-sunken: var(--ink-900);
+  --text-primary: var(--lime-050);
+  --text-secondary: var(--slate-300);
+  --text-tertiary: var(--slate-400);
+  --accent-text: var(--brass-400);
+  --accent-rule: var(--brass-500);
+  --border-hairline: var(--ink-600);
+  --border-interactive: var(--slate-400);
+  --focus-ring: var(--blueprint-400);
+  --focus-offset: var(--ink-900);
+
+  --text-error: var(--error-400);
+  --text-success: var(--success-400);
+  --text-warning: var(--warning-400);
+}
+
+/* ═══════════════════════════════════════════════════════════════════════════
+   RESPONSIVE GRID
+   Design canvases: 390 / 768 / 1440. Review canvases: 1280 / 1920.
+   ═══════════════════════════════════════════════════════════════════════════ */
+
+@media (min-width: 24.375rem) {
+  /* sm — 390: still 4 columns, marginally more air */
+  :root {
+    --page-margin: 1.5rem;
+  }
+}
+
+@media (min-width: 48rem) {
+  /* md — 768: 8 columns */
+  :root {
+    --grid-columns: 8;
+    --grid-gutter: 1.5rem;
+    --page-margin: 2.5rem;
+  }
+}
+
+@media (min-width: 64rem) {
+  /* lg — 1024: 12 columns */
+  :root {
+    --grid-columns: 12;
+    --grid-gutter: 1.5rem;
+    --page-margin: 3.5rem;
+  }
+}
+
+@media (min-width: 80rem) {
+  /* xl — 1280 */
+  :root {
+    --grid-gutter: 2rem;
+    --page-margin: 5rem;
+  }
+}
+
+@media (min-width: 90rem) {
+  /* 2xl — 1440: the reference canvas */
+  :root {
+    --page-margin: 6rem;
+  }
+}
+
+/*
+ * ULTRA-WIDE — the container caps and MARGINS absorb the excess.
+ *
+ * Type does not keep scaling. A fluid hero headline at 2560px becomes a
+ * billboard; capping it and letting the margin grow actually STRENGTHENS the
+ * drawing-sheet composition rather than merely tolerating the viewport.
+ */
+@media (min-width: 108rem) {
+  :root {
+    --container-wide: 90rem; /* 1440 */
+  }
+}

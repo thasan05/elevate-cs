@@ -1,0 +1,434 @@
+/*
+ * LANDING — the nine-movement argument.
+ *
+ * Density is tuned PER REGISTER, not minimised globally (P2 §4.6). The Record
+ * sections are deliberately dense because the client's asset is a large body
+ * of verifiable work; the View sections are sparse because contemplation is
+ * the asset there. A globally sparse site would understate a 30-project
+ * career — "premium = empty" is the failure mode this design rejects.
+ */
+
+/* ── 1. Hero ───────────────────────────────────────────────────────────── */
+
+.hero {
+  position: relative;
+  display: flex;
+  align-items: center;
+  background: var(--surface-page);
+  color: var(--text-primary);
+  /* `svh`, not `vh`: mobile browser chrome makes `vh` unreliable, and 88%
+     leaves a deliberate scroll hint rather than a full-bleed dead end. */
+  min-height: 88svh;
+  padding-block: var(--space-12) var(--space-16);
+}
+
+@media (min-width: 64rem) {
+  .hero {
+    min-height: 100svh;
+  }
+}
+
+.hero-inner {
+  display: grid;
+  gap: var(--space-6);
+  width: 100%;
+}
+
+@media (min-width: 64rem) {
+  .hero-inner {
+    grid-template-columns: minmax(0, 8fr) minmax(0, 3fr);
+    gap: var(--grid-gutter);
+    align-items: end;
+  }
+}
+
+.hero-headline {
+  margin-top: var(--space-3);
+  /* Cap the measure so the headline breaks as an editor would break it,
+     rather than running the full container width at 1440. */
+  max-width: 18ch;
+}
+
+.hero-lead {
+  margin-top: var(--space-4);
+  max-width: 46ch;
+  color: var(--text-secondary);
+}
+
+.hero-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  margin-top: var(--space-6);
+}
+
+/*
+ * The data stack: dimension-line annotations against a hairline.
+ * On mobile it moves BELOW the actions as a 2×2 grid — there is no right
+ * margin to occupy, and faking one would crowd the headline.
+ */
+.hero-data {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-3);
+  padding-top: var(--space-3);
+  border-top: 1px solid var(--border-hairline);
+}
+
+.hero-data dl {
+  display: contents;
+}
+
+@media (min-width: 64rem) {
+  .hero-data {
+    grid-template-columns: 1fr;
+    gap: var(--space-2);
+    padding-top: 0;
+    padding-left: var(--space-3);
+    border-top: 0;
+    border-left: 1px solid var(--border-hairline);
+  }
+}
+
+.hero-data dd {
+  margin: 0;
+  font-size: 1.125rem;
+  color: var(--text-primary);
+}
+
+.hero-scroll {
+  position: absolute;
+  bottom: var(--space-4);
+  left: var(--page-margin);
+  display: none;
+}
+
+.hero-scroll::before {
+  content: '';
+  display: block;
+  width: 1px;
+  height: 3.5rem;
+  margin-bottom: var(--space-1);
+  background: var(--accent-rule);
+}
+
+@media (min-width: 64rem) {
+  .hero-scroll {
+    display: block;
+  }
+}
+
+/* ── 2. Proof ──────────────────────────────────────────────────────────── */
+
+.proof {
+  padding-block: var(--space-8);
+  border-top: 1px solid var(--border-hairline);
+}
+
+.statistic-group {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-6) var(--space-4);
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+@media (min-width: 64rem) {
+  .statistic-group {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: var(--grid-gutter);
+  }
+
+  /* Hairlines between, not around. On mobile they drop in favour of
+     spacing — vertical rules in a 2×2 grid read as a table. */
+  .statistic-group > li + li {
+    padding-left: var(--grid-gutter);
+    border-left: 1px solid var(--border-hairline);
+  }
+}
+
+.statistic-rule {
+  margin-block: var(--space-2);
+}
+
+.statistic-label {
+  color: var(--text-secondary);
+}
+
+.statistic-qualifier {
+  margin-top: var(--space-05);
+}
+
+/* ── 3. Position ───────────────────────────────────────────────────────── */
+
+.position-body {
+  margin-top: var(--space-4);
+  color: var(--text-secondary);
+}
+
+/* ── 4. Institutions ───────────────────────────────────────────────────── */
+
+.institutions-heading {
+  margin-top: var(--space-2);
+}
+
+.institutions {
+  display: grid;
+  grid-template-columns: 1fr;
+  margin: var(--space-6) 0 0;
+  padding: 0;
+  list-style: none;
+  /* 1px hairline grid drawn by borders on the cells — the joint IS the
+     ornament, and it costs no extra markup. */
+  border-top: 1px solid var(--border-hairline);
+}
+
+.institutions > li {
+  padding: var(--space-3) 0;
+  border-bottom: 1px solid var(--border-hairline);
+  color: var(--text-primary);
+}
+
+@media (min-width: 48rem) {
+  .institutions {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+
+  .institutions > li {
+    padding-inline: var(--space-3);
+  }
+
+  .institutions > li:nth-child(3n + 1) {
+    padding-left: 0;
+  }
+}
+
+/* ── 5. Selected work ──────────────────────────────────────────────────── */
+
+.project-grid {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: var(--space-4);
+  margin: var(--space-6) 0 var(--space-4);
+  padding: 0;
+  list-style: none;
+}
+
+@media (min-width: 48rem) {
+  .project-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (min-width: 64rem) {
+  .project-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: var(--grid-gutter);
+  }
+}
+
+/* Whole card is one link — no nested interactive elements competing for
+   focus, and the entire surface is the target. */
+.project-card {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  padding: var(--space-3);
+  color: inherit;
+  text-decoration: none;
+  background: var(--surface-raised);
+  border: 1px solid var(--border-hairline);
+  border-radius: var(--radius-md);
+  transition:
+    border-color var(--duration-fast) var(--ease-standard),
+    box-shadow var(--duration-fast) var(--ease-standard);
+}
+
+@media (min-width: 64rem) {
+  .project-card {
+    padding: var(--space-4);
+  }
+}
+
+/* No lift, no tilt, no shine sweep. Executive restraint: the affordance is a
+   border change and an underline, nothing theatrical. */
+.project-card:hover {
+  border-color: var(--border-interactive);
+  box-shadow: var(--elevation-1);
+}
+
+.project-card:hover .project-card-name {
+  text-decoration: underline;
+  text-decoration-color: var(--accent-rule);
+  text-decoration-thickness: 1px;
+  text-underline-offset: 4px;
+}
+
+/*
+ * The no-asset state. Reads as a SPECIFICATION SHEET, not a broken image —
+ * this is a designed state, not a fallback, because zero photography exists
+ * and the site must be complete without it.
+ */
+.project-card-media {
+  display: flex;
+  align-items: flex-end;
+  aspect-ratio: 3 / 2;
+  margin-bottom: var(--space-3);
+  padding: var(--space-2);
+  background: var(--surface-sunken);
+  border: 1px solid var(--border-hairline);
+  border-radius: var(--radius-sm);
+}
+
+.project-card-client {
+  color: var(--text-tertiary);
+}
+
+.project-card-name {
+  margin-top: var(--space-1);
+}
+
+.project-card-facts {
+  margin-top: auto;
+  padding-top: var(--space-2);
+  color: var(--text-tertiary);
+}
+
+.work-all {
+  margin-top: var(--space-2);
+}
+
+.empty-note {
+  margin-top: var(--space-4);
+  color: var(--text-secondary);
+  max-width: 52ch;
+}
+
+/* ── 6. Career ─────────────────────────────────────────────────────────── */
+
+.timeline-preview {
+  margin: var(--space-6) 0 var(--space-4);
+  padding: 0;
+  list-style: none;
+  border-left: 1px solid var(--border-interactive);
+}
+
+.timeline-role {
+  position: relative;
+  display: grid;
+  gap: var(--space-05);
+  padding: 0 0 var(--space-6) var(--space-4);
+}
+
+/* The node: punched through the spine, not sitting on it. The ring is the
+   ground colour, which is what creates the punched read. */
+.timeline-role::before {
+  content: '';
+  position: absolute;
+  left: -5px;
+  top: 0.4rem;
+  width: 9px;
+  height: 9px;
+  border-radius: var(--radius-full);
+  background: var(--accent-rule);
+  box-shadow: 0 0 0 2px var(--surface-page);
+}
+
+/*
+ * TENURE AS PHYSICAL LENGTH.
+ *
+ * Height is proportional to `--duration` in months, floored so a short role
+ * stays legible and capped so the page stays scrollable. Eight years at AWR
+ * renders as visibly the longest bar — the argument is made by geometry, and
+ * no copy is required to make it.
+ */
+.timeline-bar {
+  position: absolute;
+  left: -1px;
+  top: 0.4rem;
+  width: 1px;
+  height: clamp(2rem, calc(var(--duration) * 0.22rem), 14rem);
+  background: linear-gradient(to bottom, var(--accent-rule), transparent);
+}
+
+.timeline-years {
+  color: var(--text-tertiary);
+}
+
+.timeline-title {
+  color: var(--text-secondary);
+}
+
+/* ── 7. Nation building ────────────────────────────────────────────────── */
+
+/* The largest vertical gap on the site. The pause is the point. */
+.nation {
+  text-align: center;
+}
+
+.nation-body {
+  margin-top: var(--space-6);
+  color: var(--text-secondary);
+  text-wrap: pretty;
+}
+
+/* ── 8. Principles ─────────────────────────────────────────────────────── */
+
+.principles {
+  margin: var(--space-6) 0 var(--space-4);
+  padding: 0;
+  list-style: none;
+}
+
+/* Stacked, never a 3-across grid: a grid makes them read as feature bullets
+   and each one loses its moment. */
+.principle {
+  display: grid;
+  gap: var(--space-2);
+  max-width: 44ch;
+  padding-left: var(--space-3);
+  border-left: 2px solid var(--accent-rule);
+}
+
+.principle + .principle {
+  margin-top: var(--space-8);
+}
+
+.principle-number {
+  color: var(--text-tertiary);
+}
+
+.principle-body {
+  color: var(--text-primary);
+}
+
+/* ── 9. Engagement ─────────────────────────────────────────────────────── */
+
+.engagement {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: var(--space-4);
+  margin: var(--space-6) 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+@media (min-width: 48rem) {
+  .engagement {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: var(--grid-gutter);
+  }
+}
+
+.engagement-card {
+  display: grid;
+  gap: var(--space-2);
+  align-content: start;
+  padding-top: var(--space-3);
+  border-top: 2px solid var(--accent-rule);
+}
+
+.engagement-card p {
+  color: var(--text-secondary);
+}

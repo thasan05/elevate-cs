@@ -1,0 +1,22 @@
+[
+  {
+    "name": "Landing — initial JS",
+    "path": ".next/static/chunks/**/*.js",
+    "limit": "120 KB",
+    "gzip": true,
+    "//": "02-DESIGN-SYSTEM.md §9.11. A brand requirement, not an engineering preference: the audience is on mid-range Android over 4G, and a slow site contradicts the precision claim the whole design makes."
+  },
+  {
+    "name": "Framework runtime",
+    "path": ".next/static/chunks/framework-*.js",
+    "limit": "50 KB",
+    "gzip": true,
+    "//": "Tracked separately so a framework upgrade is visible as its own delta rather than hidden inside the total."
+  },
+  {
+    "name": "Fonts",
+    "path": "public/fonts/**/*.woff2",
+    "limit": "180 KB",
+    "//": "Not gzipped — WOFF2 is already compressed. Three families, variable, subset to Latin plus Latin-Ext."
+  }
+]

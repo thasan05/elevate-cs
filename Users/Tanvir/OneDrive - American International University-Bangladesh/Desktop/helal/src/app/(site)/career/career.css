@@ -1,0 +1,193 @@
+/*
+ * CAREER — "The Ascent".
+ *
+ * The whole page rests on one device: block height proportional to tenure.
+ * Everything else is arrangement around it.
+ */
+
+.career-header {
+  padding-bottom: var(--space-6);
+}
+
+/* The fact strip — mono key facts under a title. The most reusable pattern in
+   the system, and where the drawing-annotation voice lives. */
+.fact-strip {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1) var(--space-3);
+  margin: var(--space-4) 0 0;
+  padding: 0;
+  list-style: none;
+  color: var(--text-tertiary);
+}
+
+.fact-strip > li + li::before {
+  content: '· ';
+  margin-right: var(--space-1);
+}
+
+/* ── Timeline ──────────────────────────────────────────────────────────── */
+
+.timeline {
+  margin: var(--space-6) 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.timeline-entry {
+  position: relative;
+  display: grid;
+  grid-template-columns: 4rem minmax(0, 1fr);
+  gap: var(--space-3);
+  /* The continuous spine. Unbroken from the first role to the last —
+     continuity IS the message, and a segmented line would imply gaps. */
+  padding: 0 0 var(--space-8) var(--space-3);
+  border-left: 1px solid var(--border-interactive);
+  margin-left: 0.5rem;
+}
+
+@media (min-width: 48rem) {
+  .timeline-entry {
+    grid-template-columns: 6rem minmax(0, 1fr);
+    gap: var(--space-5);
+    padding-left: var(--space-5);
+  }
+}
+
+/* Node: punched THROUGH the spine, not sitting on it. The ground-coloured
+   ring is what creates that read. */
+.timeline-entry::before {
+  content: '';
+  position: absolute;
+  left: -5px;
+  top: 0.35rem;
+  width: 9px;
+  height: 9px;
+  border-radius: var(--radius-full);
+  background: var(--accent-rule);
+  box-shadow: 0 0 0 3px var(--surface-page);
+}
+
+/* The current role carries a wider ring — the only differentiated node. */
+.timeline-entry:first-child::before {
+  box-shadow:
+    0 0 0 3px var(--surface-page),
+    0 0 0 9px rgb(169 130 82 / 24%);
+}
+
+/*
+ * TENURE AS PHYSICAL LENGTH.
+ *
+ * 0.16rem per month: eight years (96 months) → ~15rem, one year → ~2rem.
+ * Floored at 3rem so a short role stays legible; capped at 20rem so the page
+ * stays scrollable. The RATIO survives both clamps, and the ratio is the
+ * argument being made.
+ */
+.timeline-spine {
+  position: absolute;
+  left: -1px;
+  top: 0.35rem;
+  width: 1px;
+  height: clamp(3rem, calc(var(--months) * 0.16rem), 20rem);
+  background: linear-gradient(to bottom, var(--accent-rule), transparent);
+}
+
+.timeline-years {
+  color: var(--text-tertiary);
+  line-height: 1.4;
+}
+
+.timeline-title {
+  margin-top: var(--space-1);
+  font-weight: 500;
+  color: var(--text-secondary);
+}
+
+/* Concurrent titles separated by a hairline — two roles held at once, shown
+   as two roles rather than collapsed into one misleading string. */
+.timeline-title-secondary {
+  margin-top: var(--space-05);
+  padding-top: var(--space-05);
+  border-top: 1px solid var(--border-hairline);
+}
+
+.timeline-duration {
+  margin-top: var(--space-1);
+}
+
+.timeline-achievements {
+  margin: var(--space-3) 0 0;
+  padding: 0;
+  list-style: none;
+  max-width: 62ch;
+}
+
+.timeline-achievements > li {
+  position: relative;
+  padding-left: var(--space-3);
+  color: var(--text-secondary);
+}
+
+.timeline-achievements > li + li {
+  margin-top: var(--space-1);
+}
+
+/* A datum mark rather than a bullet — the drawing vocabulary, applied to a
+   list. */
+.timeline-achievements > li::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  top: 0.65em;
+  width: 5px;
+  height: 5px;
+  background: var(--accent-rule);
+}
+
+.timeline-projects {
+  margin-top: var(--space-2);
+}
+
+/* ── Credentials ───────────────────────────────────────────────────────── */
+
+.career-note {
+  margin-top: var(--space-3);
+  max-width: 56ch;
+  color: var(--text-secondary);
+}
+
+.credential-columns {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: var(--space-6);
+  margin-top: var(--space-6);
+}
+
+@media (min-width: 48rem) {
+  .credential-columns {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: var(--grid-gutter);
+  }
+}
+
+.credential-list {
+  margin: var(--space-2) 0 0;
+  padding: 0;
+  list-style: none;
+  border-top: 1px solid var(--border-hairline);
+}
+
+.credential-list > li {
+  display: grid;
+  gap: var(--space-05);
+  padding-block: var(--space-3);
+  border-bottom: 1px solid var(--border-hairline);
+}
+
+.credential-years {
+  color: var(--text-tertiary);
+}
+
+.credential-institution {
+  color: var(--text-secondary);
+}

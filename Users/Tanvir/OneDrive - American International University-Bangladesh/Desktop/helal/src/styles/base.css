@@ -1,0 +1,381 @@
+/*
+ * BASE — reset, typography scale, and the primitives every page inherits.
+ *
+ * Implements 02-DESIGN-SYSTEM.md §3 (typography) and §4 (grid, rhythm).
+ *
+ * Type scale is fluid between a 390px and a 1440px viewport. The ratio is
+ * TIGHT — ~1.28 at display sizes, ~1.2 at text — because wide jumps read as
+ * promotional. An executive site should not shout its hierarchy.
+ */
+
+/* ── Reset ─────────────────────────────────────────────────────────────── */
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+* {
+  margin: 0;
+}
+
+html {
+  -webkit-text-size-adjust: 100%;
+  /* No `scroll-behavior: smooth` globally — it hijacks find-in-page and
+     keyboard paging. Applied per-anchor instead, and disabled under
+     reduced motion. */
+}
+
+body {
+  min-height: 100vh;
+  background: var(--surface-page);
+  color: var(--text-primary);
+  font-family: var(--font-text);
+  font-size: 1rem; /* 16px MINIMUM. No exceptions, at any breakpoint. */
+  line-height: 1.65;
+  font-synthesis-weight: none;
+  text-rendering: optimizeLegibility;
+  -webkit-font-smoothing: antialiased;
+  transition:
+    background-color var(--duration-base) var(--ease-standard),
+    color var(--duration-base) var(--ease-standard);
+}
+
+img,
+picture,
+video,
+canvas,
+svg {
+  display: block;
+  max-width: 100%;
+}
+
+input,
+button,
+textarea,
+select {
+  font: inherit;
+  color: inherit;
+}
+
+/* Long project names and place names must not force a horizontal scroll. */
+p,
+h1,
+h2,
+h3,
+h4,
+h5,
+h6,
+li {
+  overflow-wrap: break-word;
+}
+
+/* ── Focus ─────────────────────────────────────────────────────────────── */
+
+/*
+ * DUAL RING, mandatory, never removed, never animated.
+ *
+ * A single-colour ring disappears against either the dark hero or the light
+ * editorial ground. The inner/outer pair guarantees visibility on all five
+ * surface layers. Animating it would delay feedback for the users who most
+ * depend on it. (P2 §2.4)
+ */
+:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 2px;
+  box-shadow: 0 0 0 4px var(--focus-offset);
+  border-radius: var(--radius-sm);
+}
+
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+  border: 0;
+}
+
+/* Visible on focus. `display: none` would remove it from the tab order. */
+.skip-link {
+  position: absolute;
+  top: var(--space-1);
+  left: var(--space-1);
+  z-index: 200;
+  padding: var(--space-1) var(--space-2);
+  background: var(--ink-900);
+  color: var(--lime-050);
+  text-decoration: none;
+  border-radius: var(--radius-sm);
+  transform: translateY(-200%);
+}
+
+.skip-link:focus {
+  transform: translateY(0);
+}
+
+/* ═══════════════════════════════════════════════════════════════════════════
+   TYPE SCALE
+
+   Three voices, each with a rhetorical job (P2 §3.1):
+     display serif — authority, longevity, the human
+     text sans    — precision, neutrality, the engineer
+     mono         — measurement; makes numbers read as MEASURED, not marketed
+   ═══════════════════════════════════════════════════════════════════════════ */
+
+.display-hero,
+.display-1,
+.display-2,
+.display-3 {
+  font-family: var(--font-display);
+  font-weight: 400;
+  text-wrap: balance;
+}
+
+/*
+ * Homepage hero. ONE per site.
+ *
+ * Capped at 104px: beyond that it stops being a headline and becomes signage.
+ */
+.display-hero {
+  font-size: clamp(2.75rem, 1.2rem + 6.5vw, 6.5rem);
+  line-height: 1.02;
+  letter-spacing: -0.022em;
+}
+
+.display-1 {
+  font-size: clamp(2.25rem, 1.3rem + 4vw, 4.5rem);
+  line-height: 1.06;
+  letter-spacing: -0.018em;
+}
+
+.display-2 {
+  font-size: clamp(1.875rem, 1.3rem + 2.4vw, 3.25rem);
+  line-height: 1.1;
+  letter-spacing: -0.014em;
+}
+
+.display-3 {
+  font-size: clamp(1.625rem, 1.3rem + 1.4vw, 2.375rem);
+  line-height: 1.16;
+  letter-spacing: -0.01em;
+}
+
+.heading-4 {
+  font-family: var(--font-text);
+  font-size: clamp(1.25rem, 1.1rem + 0.6vw, 1.5rem);
+  font-weight: 600;
+  line-height: 1.28;
+  letter-spacing: -0.004em;
+}
+
+.heading-5 {
+  font-family: var(--font-text);
+  font-size: clamp(1.0625rem, 1rem + 0.25vw, 1.1875rem);
+  font-weight: 600;
+  line-height: 1.35;
+}
+
+/*
+ * EYEBROW — the drawing-annotation voice.
+ *
+ * ALL-CAPS is permitted here and NOWHERE else. Untracked caps are illegible;
+ * caps in the display serif look like an award certificate.
+ *
+ * Latin-only by construction: Bangla has no letter-case, so the Bangla
+ * equivalent uses size + weight + a brass rule instead. (P2 §3.7)
+ */
+.eyebrow {
+  font-family: var(--font-mono);
+  font-size: clamp(0.6875rem, 0.65rem + 0.15vw, 0.75rem);
+  font-weight: 500;
+  line-height: 1.2;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--text-tertiary);
+}
+
+.body-lead {
+  font-size: clamp(1.1875rem, 1.1rem + 0.5vw, 1.375rem);
+  line-height: 1.55;
+  letter-spacing: -0.002em;
+}
+
+.body-large {
+  font-size: clamp(1.0625rem, 1rem + 0.25vw, 1.1875rem);
+  line-height: 1.62;
+}
+
+.body-small {
+  font-size: clamp(0.875rem, 0.85rem + 0.15vw, 0.9375rem);
+  line-height: 1.55;
+}
+
+.caption {
+  font-size: 0.8125rem;
+  line-height: 1.45;
+  letter-spacing: 0.004em;
+  color: var(--text-tertiary);
+}
+
+/*
+ * PULL QUOTE — no quotation-mark ornament. A 120px decorative glyph reads as
+ * a template. The 2px brass rule and the short measure carry it instead;
+ * the restraint IS the sophistication. (P2 §5.10)
+ */
+.quote {
+  font-family: var(--font-display);
+  font-style: italic;
+  font-size: clamp(1.375rem, 1.1rem + 1.4vw, 2.125rem);
+  line-height: 1.34;
+  letter-spacing: -0.008em;
+  max-width: 42ch; /* forces the slower cadence a quote needs */
+}
+
+/*
+ * FIGURES — tabular by necessity, not preference.
+ *
+ * Proportional figures shift width as a count-up animation runs, so the
+ * layout jitters. Tabular figures also align in columns, which is the whole
+ * point of a statistics row.
+ */
+.figure-xl,
+.figure-l,
+.data {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  font-feature-settings: 'tnum' 1;
+}
+
+.figure-xl {
+  font-size: clamp(2.5rem, 1.5rem + 4.5vw, 4.75rem);
+  font-weight: 500;
+  line-height: 1;
+  letter-spacing: -0.02em;
+}
+
+.figure-l {
+  font-size: clamp(1.75rem, 1.3rem + 1.9vw, 2.5rem);
+  font-weight: 500;
+  line-height: 1.05;
+  letter-spacing: -0.015em;
+}
+
+.data {
+  font-size: clamp(0.875rem, 0.85rem + 0.15vw, 0.9375rem);
+  line-height: 1.5;
+}
+
+/* ── Prose ─────────────────────────────────────────────────────────────── */
+
+/*
+ * Measure is capped in `ch`, not px, so it holds across every font size.
+ * 68ch for body-large is the hard ceiling — past ~75ch the eye loses the
+ * line return, and this is the single highest-impact readability rule.
+ */
+.prose {
+  max-width: 68ch;
+}
+
+.prose > * + * {
+  margin-top: 0.85em; /* no first-line indent — indents belong to print */
+}
+
+.prose h2,
+.prose h3 {
+  /* Optical, not mechanical. A heading over a paragraph needs LESS space
+     than a paragraph over a heading, because cap-height already creates air.
+     Mechanical equal spacing always looks wrong. */
+  margin-top: var(--space-8);
+  margin-bottom: var(--space-4);
+}
+
+.prose a {
+  color: var(--accent-text);
+  text-decoration-thickness: 1px;
+  text-underline-offset: 3px;
+  transition:
+    color var(--duration-fast) var(--ease-standard),
+    text-decoration-color var(--duration-fast) var(--ease-standard);
+}
+
+.prose a:hover {
+  color: var(--text-primary);
+  text-decoration-color: var(--accent-rule);
+  text-decoration-thickness: 2px;
+}
+
+/* Underline means LINK, exclusively. Emphasis uses italic. */
+.prose em {
+  font-style: italic;
+}
+
+.prose strong {
+  font-weight: 600;
+}
+
+/* ── Rules ─────────────────────────────────────────────────────────────── */
+
+.rule-brass {
+  border: 0;
+  border-top: 2px solid var(--accent-rule);
+  width: 2.5rem;
+}
+
+.rule-hairline {
+  border: 0;
+  border-top: 1px solid var(--border-hairline);
+}
+
+/* ═══════════════════════════════════════════════════════════════════════════
+   REDUCED MOTION
+
+   A COMPLETE alternate experience, not a stripped one. If the site looks
+   unfinished without animation, the animation was doing structural work it
+   should never have been given. (P2 §8.5)
+   ═══════════════════════════════════════════════════════════════════════════ */
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+
+  /* Reveals render at their final state rather than fading. */
+  [data-reveal] {
+    opacity: 1 !important;
+    transform: none !important;
+  }
+}
+
+/* ── Print ─────────────────────────────────────────────────────────────── */
+
+/*
+ * This audience prints and circulates. A project sheet forwarded to a
+ * committee as paper must still read correctly.
+ */
+@media print {
+  body {
+    background: #fff;
+    color: #000;
+  }
+
+  .site-header,
+  .site-footer nav,
+  .skip-link {
+    display: none;
+  }
+
+  a[href^='http']::after {
+    content: ' (' attr(href) ')';
+    font-size: 0.8em;
+  }
+}

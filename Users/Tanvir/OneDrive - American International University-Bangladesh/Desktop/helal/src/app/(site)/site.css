@@ -1,0 +1,326 @@
+/*
+ * SITE CHROME — header, footer, buttons.
+ *
+ * Component grammar from 02-DESIGN-SYSTEM.md §5.0:
+ *   radius 2px (near-square, machined)
+ *   1px borders as joints
+ *   e0 at rest — nothing floats until touched
+ *   44×44 minimum touch target
+ *   180ms colour transitions, 240ms transforms
+ */
+
+/* ── Header ────────────────────────────────────────────────────────────── */
+
+.site-header {
+  position: sticky;
+  top: 0;
+  z-index: 100;
+  background: var(--ink-900);
+  color: var(--lime-100);
+  border-bottom: 1px solid var(--ink-600);
+}
+
+.site-header-inner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-4);
+  min-height: 4rem;
+}
+
+@media (min-width: 64rem) {
+  .site-header-inner {
+    min-height: 5rem;
+  }
+}
+
+.site-monogram {
+  font-family: var(--font-display);
+  font-size: 1.0625rem;
+  font-weight: 500;
+  letter-spacing: 0.12em;
+  color: var(--lime-050);
+  text-decoration: none;
+}
+
+.site-nav {
+  display: none;
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  gap: var(--space-4);
+}
+
+@media (min-width: 64rem) {
+  .site-nav {
+    display: flex;
+  }
+}
+
+.site-nav-link {
+  position: relative;
+  display: flex;
+  align-items: center;
+  /* 44px target. Sentence case, never uppercase — Title Case reads
+     corporate-American and ALL CAPS is reserved for mono eyebrows. */
+  min-height: 2.75rem;
+  padding-inline: var(--space-05);
+  font-size: 0.9375rem;
+  font-weight: 500;
+  letter-spacing: 0.02em;
+  color: var(--slate-300);
+  text-decoration: none;
+  transition: color var(--duration-fast) var(--ease-standard);
+}
+
+.site-nav-link:hover {
+  color: var(--lime-050);
+}
+
+/*
+ * ACTIVE INDICATOR — a 1px brass rule DRAWN beneath the label, inset to its
+ * optical width. Not a pill, not a background fill: this is the drawing-sheet
+ * language, and a pill would import a convention from a different design
+ * world. Colour is never the only signal — `aria-current` carries it too.
+ */
+.site-nav-link::after {
+  content: '';
+  position: absolute;
+  inset-inline: var(--space-05);
+  bottom: 0.75rem;
+  height: 1px;
+  background: var(--brass-500);
+  opacity: 0;
+  transition: opacity var(--duration-fast) var(--ease-standard);
+}
+
+.site-nav-link:hover::after {
+  opacity: 0.4;
+}
+
+.site-nav-link[aria-current='page'] {
+  color: var(--lime-050);
+}
+
+.site-nav-link[aria-current='page']::after {
+  opacity: 1;
+}
+
+.site-header-actions {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.theme-toggle {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  /* Full 44px even though the glyph is small — WCAG 2.5.8. */
+  width: 2.75rem;
+  height: 2.75rem;
+  background: none;
+  border: 0;
+  color: var(--slate-300);
+  font-size: 1rem;
+  cursor: pointer;
+  border-radius: var(--radius-sm);
+  transition: color var(--duration-fast) var(--ease-standard);
+}
+
+.theme-toggle:hover {
+  color: var(--brass-400);
+}
+
+/* ── Buttons ───────────────────────────────────────────────────────────── */
+
+/*
+ * Four variants. Four only. Every additional button variant is a decision the
+ * design has failed to make.
+ */
+.button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-1);
+  min-height: 3rem;
+  padding-inline: var(--space-3);
+  font-size: 1rem;
+  font-weight: 500;
+  letter-spacing: 0.01em;
+  text-decoration: none;
+  border: 1px solid transparent;
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+  transition:
+    background-color var(--duration-fast) var(--ease-standard),
+    border-color var(--duration-fast) var(--ease-standard),
+    color var(--duration-fast) var(--ease-standard),
+    transform var(--duration-instant) var(--ease-standard);
+}
+
+.button:active {
+  /* A physical press, not a bounce. */
+  transform: translateY(1px);
+}
+
+/*
+ * PRIMARY — brass-700 fill with a lime-050 label is 6.61:1.
+ *
+ * `brass-500` would look better and fail contrast. That substitution is the
+ * exact trap Phase 2 documents, which is why the ramp is split.
+ */
+.button-primary {
+  background: var(--brass-700);
+  border-color: var(--brass-700);
+  color: var(--lime-050);
+}
+
+.button-primary:hover {
+  background: #5d4629; /* brass-700 darkened 8% */
+  border-color: #5d4629;
+}
+
+.button-secondary {
+  background: transparent;
+  border-color: currentcolor;
+  color: inherit;
+}
+
+.button-secondary:hover {
+  border-color: var(--brass-500);
+  color: var(--brass-400);
+  background: rgb(169 130 82 / 6%);
+}
+
+.button-compact {
+  min-height: 2.5rem;
+  padding-inline: var(--space-2);
+  font-size: 0.9375rem;
+}
+
+/*
+ * TERTIARY — the forward-navigation link, with the signature micro-
+ * interaction: a trailing arrow that translates 3px on hover. It is the
+ * most-used interaction in the system and must be identical everywhere.
+ */
+.link-forward {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  min-height: 2.75rem;
+  color: var(--accent-text);
+  font-weight: 500;
+  text-decoration: none;
+}
+
+.link-forward::after {
+  content: '→';
+  transition: transform var(--duration-fast) var(--ease-out);
+}
+
+.link-forward:hover::after {
+  transform: translateX(3px);
+}
+
+.link-forward:hover {
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+
+/* ── Footer ────────────────────────────────────────────────────────────── */
+
+.site-footer {
+  /* Ink in BOTH schemes. The foundation does not invert. */
+  background: var(--ink-900);
+  color: var(--slate-300);
+  padding-block: var(--space-10) var(--space-6);
+  margin-top: auto;
+}
+
+.site-footer-grid {
+  display: grid;
+  gap: var(--space-6);
+  grid-template-columns: 1fr;
+}
+
+@media (min-width: 48rem) {
+  .site-footer-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (min-width: 64rem) {
+  .site-footer-grid {
+    grid-template-columns: 1.6fr 1fr 1fr 1.2fr;
+    gap: var(--grid-gutter);
+  }
+}
+
+.site-footer-position {
+  margin-top: var(--space-2);
+  color: var(--slate-400);
+  max-width: 32ch;
+}
+
+.site-footer-list {
+  list-style: none;
+  margin: var(--space-2) 0 0;
+  padding: 0;
+  font-size: 0.9375rem;
+}
+
+.site-footer-list li + li {
+  margin-top: var(--space-1);
+}
+
+.site-footer-list a {
+  display: inline-block;
+  padding-block: 0.35rem;
+  color: var(--slate-300);
+  text-decoration: none;
+}
+
+.site-footer-list a:hover {
+  color: var(--lime-050);
+  text-decoration: underline;
+  text-decoration-color: var(--brass-500);
+  text-underline-offset: 4px;
+}
+
+.site-footer-static {
+  color: var(--slate-400);
+  padding-block: 0.35rem;
+}
+
+.site-footer-base {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-2);
+  margin-top: var(--space-8);
+  padding-top: var(--space-3);
+  border-top: 1px solid var(--ink-600);
+}
+
+.site-footer-base .caption {
+  color: var(--slate-400);
+}
+
+/* ── Page scaffolding ──────────────────────────────────────────────────── */
+
+body {
+  display: flex;
+  flex-direction: column;
+  min-height: 100vh;
+}
+
+main {
+  flex: 1;
+}
+
+main:focus {
+  /* Focused programmatically by the skip link, not reachable by Tab. */
+  outline: none;
+}

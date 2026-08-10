@@ -1,0 +1,364 @@
+/*
+ * CONTACT — the enquiry desk.
+ *
+ * Single column form, always. Two-column forms increase completion errors and
+ * read as bureaucratic.
+ */
+
+.contact-header {
+  padding-bottom: var(--space-6);
+}
+
+.contact-promise {
+  margin-top: var(--space-3);
+  color: var(--text-secondary);
+}
+
+.contact-layout {
+  display: grid;
+  gap: var(--space-8);
+}
+
+@media (min-width: 64rem) {
+  .contact-layout {
+    grid-template-columns: minmax(0, 7fr) minmax(0, 4fr);
+    gap: var(--space-10);
+    align-items: start;
+  }
+}
+
+/* On mobile the direct channels come FIRST — some visitors only want the
+   email address, and making them scroll past a seven-field form to find it
+   is a conversion loss. */
+.contact-direct {
+  order: -1;
+}
+
+@media (min-width: 64rem) {
+  .contact-direct {
+    order: 0;
+    position: sticky;
+    top: 7rem;
+    padding-left: var(--space-4);
+    border-left: 1px solid var(--border-hairline);
+  }
+}
+
+.contact-channels {
+  margin-top: var(--space-3);
+}
+
+.contact-channels > div + div {
+  margin-top: var(--space-3);
+  padding-top: var(--space-3);
+  border-top: 1px solid var(--border-hairline);
+}
+
+.contact-channels dt {
+  font-family: var(--font-mono);
+  font-size: 0.6875rem;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--text-tertiary);
+  margin-bottom: var(--space-05);
+}
+
+.contact-channels dd {
+  margin: 0;
+}
+
+.contact-channels a {
+  color: var(--accent-text);
+  text-underline-offset: 4px;
+}
+
+/* ── Form ──────────────────────────────────────────────────────────────── */
+
+.enquiry-form {
+  max-width: 34rem;
+}
+
+.field + .field,
+.field + fieldset,
+fieldset + .field {
+  margin-top: var(--space-4);
+}
+
+.field-label {
+  display: block;
+  margin-bottom: var(--space-1);
+  font-weight: 500;
+  font-size: 0.9375rem;
+}
+
+/*
+ * The word, not an asterisk. An asterisk assumes a legend the user never
+ * reads — and marking OPTIONAL fields reduces abandonment more than marking
+ * required ones, which is why both exist.
+ */
+.field-flag {
+  font-family: var(--font-mono);
+  font-size: 0.625rem;
+  font-weight: 400;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--text-tertiary);
+}
+
+.enquiry-form input[type='text'],
+.enquiry-form input[type='email'],
+.enquiry-form input[type='tel'],
+.enquiry-form textarea {
+  width: 100%;
+  /* 44px minimum (WCAG 2.5.8), 16px text so iOS does not zoom on focus. */
+  min-height: 3rem;
+  padding: 0.75rem var(--space-2);
+  font-size: 1rem;
+  color: var(--text-primary);
+  background: var(--surface-sunken);
+  border: 1px solid var(--border-interactive);
+  border-radius: var(--radius-sm);
+  transition: border-color var(--duration-fast) var(--ease-standard);
+}
+
+.enquiry-form textarea {
+  min-height: 9rem;
+  line-height: 1.6;
+  resize: vertical;
+}
+
+/* Only the BORDER changes on focus. Changing border and ground together is
+   visual noise, and the dual focus ring already carries the signal. */
+.enquiry-form input:focus-visible,
+.enquiry-form textarea:focus-visible {
+  border-color: var(--focus-ring);
+}
+
+.enquiry-form input[aria-invalid='true'],
+.enquiry-form textarea[aria-invalid='true'] {
+  border-color: var(--text-error);
+}
+
+.field-hint {
+  margin-top: var(--space-1);
+  font-size: 0.875rem;
+  color: var(--text-tertiary);
+}
+
+.field-error {
+  margin-top: var(--space-1);
+  font-size: 0.875rem;
+  color: var(--text-error);
+  /* No shake animation. It is infantilising in an executive context, and it
+     attaches motion to an error a reduced-motion user cannot avoid. */
+}
+
+/* ── Enquiry type ──────────────────────────────────────────────────────── */
+
+.enquiry-types {
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.type-options {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1);
+  margin-top: var(--space-1);
+}
+
+.type-option {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  min-height: 2.75rem;
+  padding-inline: var(--space-2);
+  font-size: 0.9375rem;
+  border: 1px solid var(--border-interactive);
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+  transition:
+    border-color var(--duration-fast) var(--ease-standard),
+    background-color var(--duration-fast) var(--ease-standard);
+}
+
+/*
+ * The native radio stays in the DOM and remains focusable — it is not hidden
+ * with `display: none`, which would remove it from the accessibility tree and
+ * break arrow-key navigation within the group.
+ */
+.type-option input {
+  accent-color: var(--brass-700);
+}
+
+.type-option:hover {
+  border-color: var(--accent-rule);
+}
+
+.type-option:has(input:checked) {
+  border-color: var(--blueprint-600);
+  background: rgb(43 92 130 / 8%);
+  font-weight: 500;
+}
+
+/* Ring on the label, so the focus indicator surrounds the whole target rather
+   than a 16px dot inside it. */
+.type-option:has(input:focus-visible) {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 2px;
+}
+
+/* ── Consent ───────────────────────────────────────────────────────────── */
+
+.checkbox-label {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: var(--space-1);
+  align-items: start;
+  font-size: 0.9375rem;
+  line-height: 1.5;
+  cursor: pointer;
+}
+
+.checkbox-label input {
+  margin-top: 0.25rem;
+  width: 1.125rem;
+  height: 1.125rem;
+  accent-color: var(--brass-700);
+}
+
+.field-consent {
+  margin-top: var(--space-5);
+}
+
+/*
+ * Every link inside the form is styled explicitly.
+ *
+ * An unstyled `<a>` inherits the user agent's link colour, which in dark mode
+ * is a light periwinkle that fails contrast against any light ground — axe
+ * measured 2.21:1 on the consent link. "It inherits" is not a colour decision.
+ */
+.checkbox-label a,
+.enquiry-form a {
+  color: var(--accent-text);
+  text-underline-offset: 3px;
+}
+
+/* ── Honeypot ──────────────────────────────────────────────────────────── */
+
+/*
+ * Removed from sight, from the tab order and from the accessibility tree.
+ *
+ * `display: none` alone is not enough — some autofill implementations still
+ * populate hidden fields, which would flag a real visitor as a bot.
+ */
+.honeypot {
+  position: absolute;
+  left: -9999px;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+}
+
+/* ── Submit & success ──────────────────────────────────────────────────── */
+
+.enquiry-submit {
+  margin-top: var(--space-5);
+  width: 100%;
+  /* Width held so the "Sending…" swap does not shift the layout. */
+  min-width: 12rem;
+}
+
+@media (min-width: 40rem) {
+  .enquiry-submit {
+    width: auto;
+  }
+}
+
+/*
+ * Success replaces the form in place.
+ *
+ * Never a toast: every confirmation here concerns a real professional
+ * interaction and deserves persistent, in-place acknowledgement.
+ */
+.enquiry-success {
+  padding: var(--space-6);
+  border-left: 2px solid var(--accent-rule);
+  background: var(--surface-raised);
+  border-radius: var(--radius-sm);
+}
+
+.enquiry-success p {
+  margin-top: var(--space-3);
+  color: var(--text-secondary);
+  max-width: 46ch;
+}
+
+.enquiry-reference {
+  color: var(--text-tertiary);
+}
+
+.form-error {
+  margin-bottom: var(--space-4);
+  padding: var(--space-3);
+  border-left: 2px solid var(--text-error);
+  background: var(--surface-raised);
+  border-radius: var(--radius-sm);
+  color: var(--text-error);
+}
+
+.form-error a {
+  color: inherit;
+}
+
+/* ── FAQ ───────────────────────────────────────────────────────────────── */
+
+.faq {
+  margin-top: var(--space-6);
+  border-top: 1px solid var(--border-hairline);
+}
+
+.faq-item {
+  border-bottom: 1px solid var(--border-hairline);
+}
+
+.faq-item summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  min-height: 4rem;
+  padding-block: var(--space-2);
+  cursor: pointer;
+  list-style: none;
+}
+
+.faq-item summary::-webkit-details-marker {
+  display: none;
+}
+
+/*
+ * Plus / minus, not a chevron.
+ *
+ * Unambiguous: a chevron has to be learned as "expands", whereas + and − state
+ * it. The glyph rotates rather than swapping, so the transition reads as one
+ * control changing state.
+ */
+.faq-item summary::after {
+  content: '+';
+  font-family: var(--font-mono);
+  font-size: 1.25rem;
+  color: var(--accent-text);
+  transition: transform var(--duration-base) var(--ease-standard);
+}
+
+.faq-item[open] summary::after {
+  content: '−';
+}
+
+.faq-answer {
+  padding-bottom: var(--space-3);
+  color: var(--text-secondary);
+  max-width: 62ch;
+}

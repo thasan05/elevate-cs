@@ -1,0 +1,1000 @@
+// =============================================================================
+// Abu Helal Rashid Reza — content database
+//
+// Implements 04-TECHNICAL-ARCHITECTURE.md §3.
+//
+// THREE THINGS TO UNDERSTAND BEFORE EDITING THIS FILE
+//
+// 1. GOVERNANCE LIVES IN THE DATABASE, NOT IN DOCUMENTATION.
+//    Several publication rules in this system are ethical and legal
+//    commitments, not preferences: an unconsented testimonial must never be
+//    publishable; an invented statistic must never be publishable; a defence
+//    project without written clearance must never be publishable; an image
+//    that still carries GPS EXIF must never be publishable.
+//    Prisma cannot express CHECK constraints, so those live in hand-authored
+//    SQL under prisma/migrations/. Do not treat this file as the whole schema.
+//    See tests/integration/governance.test.ts — the seven tests that prove
+//    the constraints hold.
+//
+// 2. LOCALISATION USES TRANSLATION ROWS, NOT JSONB PER FIELD.
+//    Deviation from §3.9, reasoning in ADR-014. Every translatable entity has
+//    `locale` and a self-relation `translationOf`. Adding Bangla is INSERTing
+//    rows, never a migration. Unlike per-field JSONB, this keeps every
+//    localised column indexable, sortable and full-text-searchable — which
+//    matters because Postgres has no Bengali FTS configuration (§1.7).
+//
+// 3. SOFT DELETE IS NOT OPTIONAL.
+//    Nothing is hard-deleted by the application. Repositories filter
+//    `deletedAt` centrally; a query that bypasses them will return deleted and
+//    restricted content. That is why the ESLint boundary forbids importing the
+//    Prisma client outside src/server/repositories.
+// =============================================================================
+
+generator client {
+  provider        = "prisma-client-js"
+  previewFeatures = ["postgresqlExtensions", "relationJoins"]
+}
+
+datasource db {
+  provider   = "postgresql"
+  url        = env("DATABASE_URL")
+  directUrl  = env("DIRECT_DATABASE_URL")
+  extensions = [pg_trgm, citext, pgcrypto]
+}
+
+// =============================================================================
+// ENUMS
+// =============================================================================
+
+enum UserRole {
+  OWNER // Sole account. Only role permitted to change permission/consent fields.
+  EDITOR // Create, edit, publish. Cannot touch permission fields or users.
+  CONTRIBUTOR // Drafts only. Cannot publish.
+  VIEWER // Read-only admin.
+}
+
+enum ContentStatus {
+  DRAFT
+  IN_REVIEW
+  SCHEDULED
+  PUBLISHED
+  ARCHIVED
+}
+
+/// Written clearance from the client organisation to publish.
+/// PENDING is the default and is NOT publishable — the safe state is the
+/// default state.
+enum PermissionStatus {
+  PENDING
+  GRANTED
+  RESTRICTED
+}
+
+/// Consent from a named individual to be quoted publicly.
+enum ConsentStatus {
+  NONE
+  REQUESTED
+  GRANTED
+  WITHDRAWN
+}
+
+/// Provenance of a published figure. ESTIMATED may never be published.
+/// (02-DESIGN-SYSTEM.md §5.7 honesty rules.)
+enum StatSource {
+  RESUME
+  CLIENT_VERIFIED
+  ESTIMATED
+}
+
+enum OrgType {
+  CLIENT
+  EMPLOYER
+  BOTH
+}
+
+/// Whether we hold written permission to display an organisation's mark.
+/// Defence and government insignia must never be displayed without it.
+enum LogoUsageRights {
+  NOT_SOUGHT
+  GRANTED
+  DENIED
+}
+
+/// Two visibly different depths of project page, so a facts-only entry is
+/// honest rather than looking half-finished. (03-UI-UX-BLUEPRINT §22 risk 7.)
+enum SheetTier {
+  FLAGSHIP
+  RECORD
+}
+
+enum MediaCategory {
+  ARCHITECTURE
+  CONSTRUCTION
+  AERIAL
+  DETAIL
+  PROCESS
+  PORTRAIT
+  DRAWING
+  DOCUMENT
+}
+
+/// Where an asset sits on a project sheet. AS_DRAWN/AS_BUILT are the paired
+/// assets behind the comparison slider; at most one of each per project.
+enum MediaRole {
+  HERO
+  SEQUENCE
+  AS_DRAWN
+  AS_BUILT
+  AERIAL
+  DETAIL
+}
+
+enum StorageBucket {
+  PUBLIC
+  PRIVATE
+}
+
+enum EnquiryType {
+  CONSULTING
+  DELIVERY
+  SPEAKING
+  MEDIA
+  OTHER
+}
+
+enum EnquiryStatus {
+  NEW
+  READ
+  RESPONDED
+  ARCHIVED
+  SPAM
+}
+
+enum PressItemType {
+  INTERVIEW
+  ARTICLE
+  PODCAST
+  VIDEO
+  EVENT
+  SPEAKING
+}
+
+enum AuditAction {
+  CREATE
+  UPDATE
+  PUBLISH
+  UNPUBLISH
+  DELETE
+  RESTORE
+  LOGIN
+  LOGIN_FAILED
+  LOGOUT
+  PERMISSION_CHANGE
+  CONSENT_CHANGE
+  EXPORT
+}
+
+enum JobStatus {
+  PENDING
+  RUNNING
+  SUCCEEDED
+  FAILED
+}
+
+// =============================================================================
+// IDENTITY & ACCESS
+// =============================================================================
+
+model User {
+  id            String    @id @default(uuid(7))
+  email         String    @unique @db.Citext
+  emailVerified DateTime?
+  name          String
+  passwordHash  String // argon2id
+  role          UserRole  @default(VIEWER)
+
+  // Second factor. Mandatory for OWNER and EDITOR — enforced at the auth
+  // layer, not here, because a newly-invited user must be able to sign in
+  // once in order to enrol.
+  totpSecret        String?
+  totpEnabledAt     DateTime?
+  recoveryCodeHashes String[] @default([])
+
+  /// Last accepted TOTP time step. This is what makes a code single-use:
+  /// without it a code stays valid for its whole 30-second window and can be
+  /// replayed by anyone who observed it.
+  totpLastStep Int?
+
+  // Brute-force state. Counters live in Redis; these persist a lockout across
+  // instances and make it visible to the Owner.
+  failedLoginCount Int       @default(0)
+  lockedUntil      DateTime?
+  lastLoginAt      DateTime?
+
+  isActive  Boolean   @default(true)
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
+  deletedAt DateTime?
+
+  sessions      Session[]
+  auditEntries  AuditLog[]
+  resetTokens   PasswordResetToken[]
+  createdMedia  Media[]              @relation("MediaUploader")
+
+  @@index([role])
+  @@index([deletedAt])
+  @@map("users")
+}
+
+model Session {
+  id        String   @id @default(uuid(7))
+  userId    String
+  token     String   @unique
+  expiresAt DateTime
+
+  // Hashed, never raw. Sufficient to investigate abuse, insufficient to track.
+  ipHash    String?
+  userAgent String?
+
+  createdAt  DateTime  @default(now())
+  lastSeenAt DateTime  @default(now())
+  revokedAt  DateTime?
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([expiresAt])
+  @@map("sessions")
+}
+
+model PasswordResetToken {
+  id        String    @id @default(uuid(7))
+  userId    String
+  tokenHash String    @unique // Peppered hash. The raw token exists only in the email.
+  expiresAt DateTime
+  usedAt    DateTime?
+  createdAt DateTime  @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([expiresAt])
+  @@map("password_reset_tokens")
+}
+
+/// Append-only. The application role holds INSERT and SELECT but not UPDATE or
+/// DELETE — see the grants in the constraints migration. If a dispute ever
+/// arises over whether a client authorised publication of a defence project,
+/// this table is the only evidence of who granted it, when, and from where.
+model AuditLog {
+  id         String      @id @default(uuid(7))
+  actorId    String?
+  actorRole  UserRole?
+  action     AuditAction
+  entityType String
+  entityId   String?
+
+  /// Changed fields only, before and after. Redacted of secrets at write time.
+  diff Json?
+
+  ipHash     String?
+  userAgent  String?
+  occurredAt DateTime @default(now())
+
+  actor User? @relation(fields: [actorId], references: [id], onDelete: SetNull)
+
+  @@index([entityType, entityId])
+  @@index([actorId])
+  @@index([occurredAt(sort: Desc)])
+  @@index([action])
+  @@map("audit_log")
+}
+
+// =============================================================================
+// MEDIA
+// =============================================================================
+
+model Media {
+  id       String @id @default(uuid(7))
+  filename String
+  mimeType String
+  filesize Int
+  width    Int?
+  height   Int?
+
+  /// Placeholder colour for the load transition. No blur-up: it costs an extra
+  /// decode for a fashionable effect. (02-DESIGN-SYSTEM §8.3 #11.)
+  dominantColor String?
+
+  /// Authored separately from `caption` — they serve different purposes and
+  /// duplicating one into the other is a common accessibility failure.
+  /// Required before publication; enforced by CHECK constraint.
+  altText String?
+  caption String?
+  credit  String?
+
+  category MediaCategory
+  focalX   Float         @default(0.5)
+  focalY   Float         @default(0.5)
+
+  storageKey String        @unique
+  bucket     StorageBucket @default(PUBLIC)
+
+  /// PRIORITY-1 SECURITY CONTROL.
+  /// Drone imagery carries GPS coordinates, altitude and timestamps in EXIF by
+  /// default, and a meaningful share of this portfolio is cantonments, a naval
+  /// base and a border-guard headquarters. Publishing geotagged aerial imagery
+  /// of military installations would happen entirely by accident, because EXIF
+  /// is invisible in every normal viewing workflow.
+  /// CHECK constraint: cannot be attached to published content while false.
+  exifStripped Boolean @default(false)
+
+  /// Consent from any identifiable person in the frame.
+  consentStatus ConsentStatus @default(NONE)
+  usageRights   String?
+
+  /// Generated derivative descriptors, keyed by width.
+  variants Json?
+
+  uploadedById String?
+  status       ContentStatus @default(DRAFT)
+  createdAt    DateTime      @default(now())
+  updatedAt    DateTime      @updatedAt
+  deletedAt    DateTime?
+
+  uploadedBy       User?             @relation("MediaUploader", fields: [uploadedById], references: [id], onDelete: SetNull)
+  projectMedia     ProjectMedia[]
+  heroForProjects  Project[]         @relation("ProjectHero")
+  clearanceFor     Project[]         @relation("ProjectClearance")
+  organisationLogo Organisation[]
+  consentFor       Testimonial[]
+  documents        ProjectDocument[]
+
+  @@index([category])
+  @@index([status, deletedAt])
+  @@index([bucket])
+  @@map("media")
+}
+
+// =============================================================================
+// TAXONOMY
+// =============================================================================
+
+model Sector {
+  id          String    @id @default(uuid(7))
+  slug        String    @unique @db.Citext
+  name        String
+  description String?
+  sortRank    String
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+  deletedAt   DateTime?
+
+  projects Project[]
+
+  @@map("sectors")
+}
+
+model District {
+  id       String @id @default(uuid(7))
+  slug     String @unique @db.Citext
+  name     String
+  division String
+
+  /// Ties a district to the hand-authored Bangladesh SVG. There is no mapping
+  /// library: the outline never changes, and a tile provider would add a
+  /// third-party origin, a privacy leak and ~150 KB. (§1.14.)
+  svgPathId  String?
+  centroidX  Float?
+  centroidY  Float?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  projects Project[]
+
+  @@map("districts")
+}
+
+/// One table for clients and employers — the same organisation is frequently
+/// both, and splitting them would duplicate rows and diverge over time.
+model Organisation {
+  id        String  @id @default(uuid(7))
+  slug      String  @unique @db.Citext
+  name      String
+  shortName String?
+  orgType   OrgType @default(CLIENT)
+
+  /// Drive the stricter clearance rule: a defence or government project cannot
+  /// be published with GRANTED imagery permission unless a clearance document
+  /// is attached. Enforced by trigger, not by review.
+  isDefence    Boolean @default(false)
+  isGovernment Boolean @default(false)
+
+  logoMediaId String?
+  /// Displaying Bangladesh Army, Navy or BGB insignia may require permission.
+  /// The renderer shows a mark ONLY when this is GRANTED and falls back to the
+  /// typographic treatment otherwise. The default is the safe state, so a
+  /// developer cannot accidentally publish an unlicensed defence insignia.
+  logoUsageRights LogoUsageRights @default(NOT_SOUGHT)
+
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
+  deletedAt DateTime?
+
+  logoMedia    Media?       @relation(fields: [logoMediaId], references: [id], onDelete: SetNull)
+  clientOf     Project[]    @relation("ProjectClient")
+  employerOf   CareerRole[]
+  pressItems   PressItem[]
+
+  @@index([orgType])
+  @@index([isDefence, isGovernment])
+  @@map("organisations")
+}
+
+// =============================================================================
+// PROJECTS — the centre of gravity
+// =============================================================================
+
+model Project {
+  id String @id @default(uuid(7))
+
+  /// Editable while DRAFT, frozen after first publish. Changing it writes a
+  /// 301 into `redirects` in the same transaction — otherwise every external
+  /// link, PDF citation and committee email 404s silently.
+  slug   String @db.Citext
+  locale String @default("en")
+
+  name           String
+  scopeSummary   String?
+  locationDetail String?
+  roleHeld       String?
+  sheetTier      SheetTier @default(RECORD)
+
+  yearStart Int?
+  yearEnd   Int?
+
+  /// Lexical JSON, never HTML. Portable across renderers, immune to stored XSS
+  /// by construction, and survives a front-end rewrite. HTML in a database is
+  /// a decade-long regret. (§5.2.)
+  briefBody      Json?
+  /// The differentiator. Anyone can list buildings; describing the specific
+  /// difficulty is what proves competence to a peer.
+  constraintBody Json?
+  deliveryBody   Json?
+
+  sectorId      String
+  clientOrgId   String
+  districtId    String
+  careerRoleId  String?
+  heroMediaId   String?
+
+  // --- Governance ----------------------------------------------------------
+  textPermission    PermissionStatus @default(PENDING)
+  imageryPermission PermissionStatus @default(PENDING)
+  /// Rendered publicly as the restriction caption. Admitting a limit proves
+  /// the rest is real — for a defence client, respecting confidentiality IS
+  /// the qualification.
+  permissionNote    String?
+  clearanceMediaId  String?
+
+  status      ContentStatus @default(DRAFT)
+  publishedAt DateTime?
+  scheduledAt DateTime?
+  sortRank    String
+
+  translationOfId String?
+
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
+  deletedAt DateTime?
+
+  sector         Sector            @relation(fields: [sectorId], references: [id], onDelete: Restrict)
+  clientOrg      Organisation      @relation("ProjectClient", fields: [clientOrgId], references: [id], onDelete: Restrict)
+  district       District          @relation(fields: [districtId], references: [id], onDelete: Restrict)
+  careerRole     CareerRole?       @relation(fields: [careerRoleId], references: [id], onDelete: SetNull)
+  heroMedia      Media?            @relation("ProjectHero", fields: [heroMediaId], references: [id], onDelete: SetNull)
+  clearanceMedia Media?            @relation("ProjectClearance", fields: [clearanceMediaId], references: [id], onDelete: SetNull)
+  translationOf  Project?          @relation("ProjectTranslation", fields: [translationOfId], references: [id], onDelete: Cascade)
+  translations   Project[]         @relation("ProjectTranslation")
+
+  media        ProjectMedia[]
+  stats        ProjectStat[]
+  phases       ProjectPhase[]
+  documents    ProjectDocument[]
+  capabilities CapabilityProject[]
+  enquiries    Enquiry[]
+
+  @@unique([slug, locale])
+  @@index([status, publishedAt(sort: Desc)])
+  @@index([sectorId])
+  @@index([clientOrgId])
+  @@index([districtId])
+  @@index([careerRoleId])
+  @@index([deletedAt])
+  @@map("projects")
+}
+
+model ProjectMedia {
+  id        String    @id @default(uuid(7))
+  projectId String
+  mediaId   String
+  mediaRole MediaRole @default(SEQUENCE)
+
+  /// Real caption: project, phase, year. "Project photo 1" is not a caption.
+  caption    String?
+  phaseLabel String?
+  sortRank   String
+
+  createdAt DateTime @default(now())
+
+  project Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  media   Media   @relation(fields: [mediaId], references: [id], onDelete: Restrict)
+
+  @@unique([projectId, mediaId, mediaRole])
+  @@index([projectId, sortRank])
+  @@map("project_media")
+}
+
+model ProjectStat {
+  id        String @id @default(uuid(7))
+  projectId String
+  label     String
+  value     String
+  unit      String?
+
+  /// The honesty field. `ESTIMATED` may never appear on a published project —
+  /// enforced by CHECK constraint, because one fabricated metric caught by a
+  /// procurement officer invalidates the entire site.
+  source StatSource @default(RESUME)
+
+  sortRank  String
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  project Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
+
+  @@index([projectId, sortRank])
+  @@map("project_stats")
+}
+
+model ProjectPhase {
+  id        String    @id @default(uuid(7))
+  projectId String
+  name      String
+  startDate DateTime?
+  endDate   DateTime?
+  summary   String?
+  sortRank  String
+
+  project Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
+
+  @@index([projectId, sortRank])
+  @@map("project_phases")
+}
+
+model ProjectDocument {
+  id        String  @id @default(uuid(7))
+  projectId String
+  mediaId   String
+  title     String
+  isPublic  Boolean @default(false)
+
+  /// Shown in place of a download when drawings cannot be published. The
+  /// notice is a feature: it signals respect for client confidentiality.
+  restrictionNote String?
+  sortRank        String
+
+  project Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  media   Media   @relation(fields: [mediaId], references: [id], onDelete: Restrict)
+
+  @@index([projectId, sortRank])
+  @@map("project_documents")
+}
+
+// =============================================================================
+// CAREER
+// =============================================================================
+
+model CareerRole {
+  id             String  @id @default(uuid(7))
+  organisationId String
+  title          String
+  /// Supports concurrent titles — the current General Manager (Construction)
+  /// AND Project Director situation, which a conventional timeline renders as
+  /// either a lie or a mess.
+  secondaryTitle String?
+
+  startDate DateTime
+  endDate   DateTime?
+  isCurrent Boolean   @default(false)
+  summary   String?
+
+  /// Computed in the database, not recomputed in three components. Drives the
+  /// proportional block height that makes eight years at one firm the tallest
+  /// thing on the page.
+  durationMonths Int?
+
+  status      ContentStatus @default(DRAFT)
+  publishedAt DateTime?
+  sortRank    String
+  locale      String        @default("en")
+
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
+  deletedAt DateTime?
+
+  organisation Organisation      @relation(fields: [organisationId], references: [id], onDelete: Restrict)
+  achievements RoleAchievement[]
+  projects     Project[]
+
+  @@index([startDate(sort: Desc)])
+  @@index([status, deletedAt])
+  @@map("career_roles")
+}
+
+model RoleAchievement {
+  id           String @id @default(uuid(7))
+  careerRoleId String
+  body         String
+  sortRank     String
+
+  careerRole CareerRole @relation(fields: [careerRoleId], references: [id], onDelete: Cascade)
+
+  @@index([careerRoleId, sortRank])
+  @@map("role_achievements")
+}
+
+// =============================================================================
+// EXPERTISE
+// =============================================================================
+
+model Capability {
+  id         String @id @default(uuid(7))
+  slug       String @db.Citext
+  locale     String @default("en")
+  name       String
+  methodBody Json?
+  sortRank   String
+
+  status      ContentStatus @default(DRAFT)
+  publishedAt DateTime?
+  createdAt   DateTime      @default(now())
+  updatedAt   DateTime      @updatedAt
+  deletedAt   DateTime?
+
+  projects CapabilityProject[]
+
+  @@unique([slug, locale])
+  @@map("capabilities")
+}
+
+/// The evidence join. The Expertise page's counts are COUNT(*) over this table
+/// — no stored counter, no cache-invalidation bug, no way for the displayed
+/// number to diverge from reality. The honesty of that page is an emergent
+/// property of the schema.
+model CapabilityProject {
+  capabilityId String
+  projectId    String
+  createdAt    DateTime @default(now())
+
+  capability Capability @relation(fields: [capabilityId], references: [id], onDelete: Cascade)
+  project    Project    @relation(fields: [projectId], references: [id], onDelete: Cascade)
+
+  @@id([capabilityId, projectId])
+  @@index([projectId])
+  @@map("capability_projects")
+}
+
+// =============================================================================
+// CREDENTIALS
+// =============================================================================
+
+model Credential {
+  id          String  @id @default(uuid(7))
+  kind        String // EDUCATION | CERTIFICATION | MEMBERSHIP
+  title       String
+  institution String
+
+  yearStart Int?
+  yearEnd   Int?
+
+  /// The résumé lists PMP with "(2026)". If certification is in progress it
+  /// must read "In progress — expected 2026", never as held. A single
+  /// overstated credential discovered during procurement due diligence
+  /// invalidates the whole site.
+  isInProgress Boolean @default(false)
+
+  sortRank    String
+  status      ContentStatus @default(DRAFT)
+  publishedAt DateTime?
+  locale      String        @default("en")
+
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
+  deletedAt DateTime?
+
+  @@index([kind, sortRank])
+  @@map("credentials")
+}
+
+// =============================================================================
+// EDITORIAL
+// =============================================================================
+
+model Article {
+  id       String @id @default(uuid(7))
+  slug     String @db.Citext
+  locale   String @default("en")
+  title    String
+  standfirst String?
+  body     Json?
+
+  readingMinutes Int?
+  heroMediaId    String?
+
+  status      ContentStatus @default(DRAFT)
+  publishedAt DateTime?
+  scheduledAt DateTime?
+
+  translationOfId String?
+
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
+  deletedAt DateTime?
+
+  tags          ArticleTag[]
+  translationOf Article?     @relation("ArticleTranslation", fields: [translationOfId], references: [id], onDelete: Cascade)
+  translations  Article[]    @relation("ArticleTranslation")
+
+  @@unique([slug, locale])
+  @@index([status, publishedAt(sort: Desc)])
+  @@map("articles")
+}
+
+model Tag {
+  id       String       @id @default(uuid(7))
+  slug     String       @unique @db.Citext
+  name     String
+  articles ArticleTag[]
+
+  @@map("tags")
+}
+
+model ArticleTag {
+  articleId String
+  tagId     String
+
+  article Article @relation(fields: [articleId], references: [id], onDelete: Cascade)
+  tag     Tag     @relation(fields: [tagId], references: [id], onDelete: Cascade)
+
+  @@id([articleId, tagId])
+  @@index([tagId])
+  @@map("article_tags")
+}
+
+/// Third-party coverage. Never republish a full article: link out with title,
+/// outlet, date and a short excerpt. The excerpt length cap is a schema-level
+/// guard against a copyright problem entered by a well-meaning editor.
+model PressItem {
+  id          String        @id @default(uuid(7))
+  slug        String        @unique @db.Citext
+  title       String
+  outletName  String
+  outletOrgId String?
+  type        PressItemType
+  externalUrl String?
+  excerpt     String?
+  publishedOn DateTime?
+
+  status      ContentStatus @default(DRAFT)
+  publishedAt DateTime?
+  sortRank    String
+
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
+  deletedAt DateTime?
+
+  outletOrg Organisation? @relation(fields: [outletOrgId], references: [id], onDelete: SetNull)
+
+  @@index([type])
+  @@index([publishedOn(sort: Desc)])
+  @@map("press_items")
+}
+
+model Award {
+  id          String    @id @default(uuid(7))
+  slug        String    @unique @db.Citext
+  title       String
+  awardedBy   String
+  awardedOn   DateTime?
+  citation    String?
+  sortRank    String
+
+  status      ContentStatus @default(DRAFT)
+  publishedAt DateTime?
+
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
+  deletedAt DateTime?
+
+  @@map("awards")
+}
+
+/// BLOCKED BY DESIGN.
+/// The résumé contains two private referees with personal mobile numbers.
+/// Publishing them as endorsements would be an ethical and privacy breach.
+/// The CHECK constraint on this table makes that physically impossible through
+/// the CMS: no granted consent plus attached consent document, no publication.
+model Testimonial {
+  id          String @id @default(uuid(7))
+  authorName  String
+  authorTitle String?
+  authorOrg   String?
+  quote       String
+
+  consentStatus     ConsentStatus @default(NONE)
+  consentDocumentId String?
+  consentDate       DateTime?
+
+  status      ContentStatus @default(DRAFT)
+  publishedAt DateTime?
+  sortRank    String
+
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
+  deletedAt DateTime?
+
+  consentDocument Media? @relation(fields: [consentDocumentId], references: [id], onDelete: Restrict)
+
+  @@index([consentStatus])
+  @@map("testimonials")
+}
+
+// =============================================================================
+// SITE OPERATIONS
+// =============================================================================
+
+model Enquiry {
+  id              String      @id @default(uuid(7))
+  type            EnquiryType
+  name            String
+  /// Required. Slightly reduces volume, materially raises quality — an enquiry
+  /// without an organisation is rarely from the target audience. A deliberate
+  /// friction trade, made explicit rather than assumed.
+  organisation    String
+  roleTitle       String?
+  email           String
+  phone           String?
+  message         String
+
+  sourcePage      String?
+  sourceProjectId String?
+  consentPrivacy  Boolean
+
+  /// Salted hash, never the raw address. Purged with the row at 24 months.
+  ipHash    String?
+  userAgent String?
+
+  status      EnquiryStatus @default(NEW)
+  respondedAt DateTime?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  sourceProject Project? @relation(fields: [sourceProjectId], references: [id], onDelete: SetNull)
+
+  @@index([status, createdAt(sort: Desc)])
+  @@index([type])
+  @@index([createdAt])
+  @@map("enquiries")
+}
+
+/// Written atomically with any slug change. Serving these at the edge is what
+/// stops a renamed project from silently 404ing every external citation.
+model Redirect {
+  id         String   @id @default(uuid(7))
+  fromPath   String   @unique
+  toPath     String
+  statusCode Int      @default(301)
+  reason     String?
+  createdAt  DateTime @default(now())
+
+  @@map("redirects")
+}
+
+/// Navigation is DATA, not a deploy. A page is hidden until it has content —
+/// an empty section behind a nav link destroys the credibility the whole site
+/// exists to build — and the client can reveal it without an engineer.
+model NavigationItem {
+  id        String  @id @default(uuid(7))
+  label     String
+  path      String
+  locale    String  @default("en")
+  parentId  String?
+  sortRank  String
+  isVisible Boolean @default(false)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  parent   NavigationItem?  @relation("NavTree", fields: [parentId], references: [id], onDelete: Cascade)
+  children NavigationItem[] @relation("NavTree")
+
+  @@index([parentId, sortRank])
+  @@map("navigation_items")
+}
+
+/// Singleton page content: home movements, about chapters, leadership clauses,
+/// contact FAQ. Keyed by a stable identifier so a route can fetch its copy.
+model PageContent {
+  id        String @id @default(uuid(7))
+  key       String
+  locale    String @default("en")
+  title     String?
+  body      Json?
+
+  status      ContentStatus @default(DRAFT)
+  publishedAt DateTime?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@unique([key, locale])
+  @@map("page_content")
+}
+
+model Setting {
+  id        String   @id @default(uuid(7))
+  key       String   @unique
+  value     Json
+  updatedAt DateTime @updatedAt
+
+  @@map("settings")
+}
+
+model Download {
+  id          String  @id @default(uuid(7))
+  slug        String  @unique @db.Citext
+  title       String
+  mediaId     String?
+  version     Int     @default(1)
+  downloadCount Int   @default(0)
+
+  status      ContentStatus @default(DRAFT)
+  publishedAt DateTime?
+
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
+  deletedAt DateTime?
+
+  @@map("downloads")
+}
+
+/// Reserved. Double opt-in only — an unconfirmed address is never mailed.
+model NewsletterSubscriber {
+  id                String    @id @default(uuid(7))
+  email             String    @unique @db.Citext
+  confirmedAt       DateTime?
+  unsubscribedAt    DateTime?
+  unsubscribeToken  String    @unique
+  createdAt         DateTime  @default(now())
+
+  @@map("newsletter_subscribers")
+}
+
+/// Run history for scheduled publication and retention purges. Exists so a
+/// silently-failing cron is observable — a talk announcement that never went
+/// live is a real business loss and the classic silent cron failure.
+model ScheduledJob {
+  id          String    @id @default(uuid(7))
+  jobName     String
+  status      JobStatus @default(PENDING)
+  startedAt   DateTime  @default(now())
+  finishedAt  DateTime?
+  itemsAffected Int     @default(0)
+  errorMessage String?
+
+  @@index([jobName, startedAt(sort: Desc)])
+  @@map("scheduled_jobs")
+}

@@ -200,6 +200,18 @@ model User {
   totpEnabledAt     DateTime?
   recoveryCodeHashes String[] @default([])
 
+  /// When the user confirmed they had saved their recovery codes.
+  ///
+  /// Enrolment is TWO-PHASE because of what these codes are: plaintext that
+  /// exists for one render and is stored only as hashes. Treating
+  /// `totpEnabledAt` as "finished" meant the admin unlocked the instant the
+  /// code verified, the enrolment screen was replaced by the page the user had
+  /// asked for, and the codes went with it — never displayed, unrecoverable.
+  ///
+  /// Null while the codes are outstanding. The gate stays up until it is set,
+  /// so nothing can navigate away from them by accident.
+  recoveryCodesAcknowledgedAt DateTime?
+
   /// Last accepted TOTP time step. This is what makes a code single-use:
   /// without it a code stays valid for its whole 30-second window and can be
   /// replayed by anyone who observed it.
@@ -281,6 +293,14 @@ model AuditLog {
   userAgent  String?
   occurredAt DateTime @default(now())
 
+  /// `SetNull` can never actually fire: the cascade is an UPDATE on this
+  /// table, and `prevent_audit_mutation` refuses those. Hard-deleting a user
+  /// who has ever acted therefore fails outright.
+  ///
+  /// That is the correct outcome and it is left declared rather than removed —
+  /// users are soft-deleted in this system, never dropped, so the referential
+  /// action is unreachable by design rather than by accident. Anyone who
+  /// changes the retention policy needs to see this before writing a purge.
   actor User? @relation(fields: [actorId], references: [id], onDelete: SetNull)
 
   @@index([entityType, entityId])

@@ -39,6 +39,12 @@ export type EnrolmentState =
   | { step: 'idle' }
   | { step: 'scanning'; secretBase32: string; otpauthUri: string }
   | { step: 'complete'; recoveryCodes: string[] }
+  /**
+   * Enrolled, but the codes from that enrolment were never acknowledged —
+   * a reload or a closed tab while they were on screen. They cannot be shown
+   * again, so the only honest exit is a fresh set.
+   */
+  | { step: 'codes_lost' }
   | { step: 'error'; message: string; secretBase32?: string; otpauthUri?: string }
 
 export async function beginEnrolmentAction(): Promise<EnrolmentState> {
@@ -122,9 +128,78 @@ export async function confirmEnrolmentAction(
     revoked,
   })
 
-  revalidatePath('/admin')
+  // NOT revalidated here. `revalidatePath` re-renders the admin layout, and
+  // the layout is what decides whether to show the enrolment gate or the page
+  // behind it. Refreshing at this exact moment swapped the gate out and
+  // unmounted the component holding the codes below — they were never painted.
+  //
+  // The layout keeps the gate up regardless, because
+  // `recoveryCodesAcknowledgedAt` is still null. Revalidation happens when the
+  // user acknowledges, which is the point at which the answer actually changes.
 
   // Shown ONCE. Only hashes are stored, so there is no second chance to
   // display them — the UI has to make that unmistakable.
+  return { step: 'complete', recoveryCodes: recovery.plaintext }
+}
+
+/**
+ * Records that the user has their recovery codes, which is what finishes
+ * enrolment and lifts the gate.
+ *
+ * Deliberately a separate round trip from `confirmEnrolmentAction`. Combining
+ * them is what lost the codes: the write that lifts the gate must not happen in
+ * the same response that renders them.
+ */
+export async function acknowledgeRecoveryCodesAction(): Promise<void> {
+  const { session, scope } = await requireAdminAction({ allowPendingEnrolment: true })
+
+  await db.user.update({
+    where: { id: session.userId },
+    data: { recoveryCodesAcknowledgedAt: new Date() },
+  })
+
+  await recordAudit(scope, {
+    action: 'PERMISSION_CHANGE',
+    entityType: 'User',
+    entityId: session.userId,
+    diff: { recoveryCodes: { before: 'outstanding', after: 'acknowledged' } },
+  })
+
+  revalidatePath('/admin', 'layout')
+}
+
+/**
+ * Issues a fresh set of recovery codes for an account that lost the first set.
+ *
+ * The dead end this avoids: enrolled, gate still up because the codes were
+ * never acknowledged, and no way to see codes that exist only as hashes.
+ * Without this the account would be stuck on the gate for ever.
+ *
+ * Every previous code is invalidated by the overwrite, which is correct — a
+ * code the user never saw is a code only an observer of that screen could have.
+ */
+export async function regenerateRecoveryCodesAction(
+  _previous: EnrolmentState,
+): Promise<EnrolmentState> {
+  const { session, scope } = await requireAdminAction({ allowPendingEnrolment: true })
+
+  if (!session.twoFactorSatisfied) {
+    return { step: 'error', message: 'Set up an authenticator app first.' }
+  }
+
+  const recovery = generateRecoveryCodes()
+
+  await db.user.update({
+    where: { id: session.userId },
+    data: { recoveryCodeHashes: recovery.hashes },
+  })
+
+  await recordAudit(scope, {
+    action: 'PERMISSION_CHANGE',
+    entityType: 'User',
+    entityId: session.userId,
+    diff: { recoveryCodes: { before: 'lost', after: 'regenerated' } },
+  })
+
   return { step: 'complete', recoveryCodes: recovery.plaintext }
 }

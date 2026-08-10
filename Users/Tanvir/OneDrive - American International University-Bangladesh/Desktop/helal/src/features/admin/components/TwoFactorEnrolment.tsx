@@ -4,8 +4,10 @@ import { useActionState, useState } from 'react'
 import { useFormStatus } from 'react-dom'
 
 import {
+  acknowledgeRecoveryCodesAction,
   beginEnrolmentAction,
   confirmEnrolmentAction,
+  regenerateRecoveryCodesAction,
   type EnrolmentState,
 } from '@/server/actions/two-factor.action'
 
@@ -24,10 +26,26 @@ import {
 
 const initialState: EnrolmentState = { step: 'idle' }
 
-export function TwoFactorEnrolment({ alreadyEnrolled }: { alreadyEnrolled: boolean }) {
+export function TwoFactorEnrolment({
+  alreadyEnrolled,
+  codesOutstanding = false,
+}: {
+  alreadyEnrolled: boolean
+  /**
+   * Enrolled, but the recovery codes from that enrolment were never
+   * acknowledged — the tab was closed or reloaded while they were on screen.
+   */
+  codesOutstanding?: boolean
+}) {
   const [state, formAction] = useActionState(confirmEnrolmentAction, initialState)
+  const [regenerateState, regenerateAction] = useActionState(regenerateRecoveryCodesAction, initialState)
   const [enrolment, setEnrolment] = useState<EnrolmentState | null>(null)
   const [saved, setSaved] = useState(false)
+
+  // Either path can produce codes: a first enrolment, or a regeneration after
+  // the first set was lost. Both render through the same branch below.
+  const completed =
+    state.step === 'complete' ? state : regenerateState.step === 'complete' ? regenerateState : null
 
   // --- Step 3: recovery codes ------------------------------------------------
   //
@@ -43,7 +61,7 @@ export function TwoFactorEnrolment({ alreadyEnrolled }: { alreadyEnrolled: boole
   // took signing in through a browser to find.
   //
   // A completed enrolment in THIS render always wins over the server's view.
-  if (state.step === 'complete') {
+  if (completed !== null) {
     return (
       <section className="panel" aria-labelledby="recovery-heading">
         <h2 id="recovery-heading">Save your recovery codes</h2>
@@ -55,7 +73,7 @@ export function TwoFactorEnrolment({ alreadyEnrolled }: { alreadyEnrolled: boole
         </p>
 
         <ul className="recovery-codes">
-          {state.recoveryCodes.map((code) => (
+          {completed.recoveryCodes.map((code) => (
             // Rendered as text, never as an image or canvas — they have to be
             // selectable, copyable and readable by a screen reader.
             <li key={code}>
@@ -78,16 +96,39 @@ export function TwoFactorEnrolment({ alreadyEnrolled }: { alreadyEnrolled: boole
           </label>
         </div>
 
-        <a
-          href="/admin"
-          className="button-primary"
-          aria-disabled={!saved}
-          onClick={(event) => {
-            if (!saved) event.preventDefault()
-          }}
-        >
-          Continue to the dashboard
-        </a>
+        {/*
+          A form, not a link. Continuing has to WRITE the acknowledgement —
+          that write is what lifts the enrolment gate, and doing it in the same
+          response that rendered these codes is what made them disappear before
+          anyone could read them.
+        */}
+        <form action={acknowledgeRecoveryCodesAction}>
+          <button type="submit" className="button-primary" disabled={!saved}>
+            Continue to the dashboard
+          </button>
+        </form>
+      </section>
+    )
+  }
+
+  // --- Enrolled, but the codes were never seen -------------------------------
+  if (codesOutstanding && state.step !== 'complete') {
+    return (
+      <section className="panel" aria-labelledby="lost-heading">
+        <h2 id="lost-heading">Your recovery codes were not saved</h2>
+        <p role="alert">
+          Your authenticator app is set up, but the recovery codes from that step were never confirmed as
+          saved. They cannot be shown again — only a one-way hash of each is stored.
+        </p>
+        <p>
+          Generate a fresh set below. Doing so cancels the previous codes, which is what you want: a code you
+          never saw is a code only somebody looking at that screen could have.
+        </p>
+        <form action={regenerateAction}>
+          <button type="submit" className="button-primary">
+            Generate new recovery codes
+          </button>
+        </form>
       </section>
     )
   }

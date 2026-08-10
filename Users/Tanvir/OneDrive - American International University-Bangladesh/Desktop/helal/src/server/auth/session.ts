@@ -45,6 +45,13 @@ export interface AuthenticatedSession {
   email: string
   name: string
   twoFactorSatisfied: boolean
+  /**
+   * False while the one-time recovery codes are still outstanding.
+   *
+   * Enrolment is not finished when the code verifies — it is finished when the
+   * user has the codes. See the column comment in schema.prisma.
+   */
+  recoveryCodesAcknowledged: boolean
 }
 
 /** Sliding idle window. A session untouched for this long is dead. */
@@ -80,6 +87,7 @@ export const resolveSession = cache(
             isActive: true,
             deletedAt: true,
             totpEnabledAt: true,
+            recoveryCodesAcknowledgedAt: true,
           },
         },
       },
@@ -105,6 +113,7 @@ export const resolveSession = cache(
       email: user.email,
       name: user.name,
       twoFactorSatisfied: user.totpEnabledAt !== null,
+      recoveryCodesAcknowledged: user.recoveryCodesAcknowledgedAt !== null,
     }
   },
 )

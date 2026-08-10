@@ -143,7 +143,28 @@ export function middleware(request: NextRequest): NextResponse {
       // `callbackUrl` is a path only — never a full URL from user input, which
       // would make this an open redirect.
       signIn.searchParams.set('callbackUrl', `${pathname}${search}`)
-      return NextResponse.redirect(signIn)
+
+      const redirectResponse = NextResponse.redirect(signIn)
+
+      /*
+       * ── THIS REDIRECT MUST NOT BE CACHED ANYWHERE ────────────────────────
+       * The `no-store` block further down runs only on the pass-through
+       * response; this branch returns before reaching it, so "redirect an
+       * anonymous visitor to sign-in" was a cacheable answer to an admin URL.
+       *
+       * Observed: the pre-sign-in redirect for `/admin/enquiries` was replayed
+       * AFTER a successful sign-in, and the router then refetched the same
+       * entry endlessly — the admin was reachable only by force-reloading.
+       * The response even carried the stale `callbackUrl` from the first
+       * anonymous request, which is what identified it.
+       *
+       * A cached "you are not signed in" is wrong the instant the user signs
+       * in, and on a shared cache it is worse than wrong.
+       */
+      redirectResponse.headers.set('Cache-Control', 'private, no-store, max-age=0, must-revalidate')
+      redirectResponse.headers.set('X-Robots-Tag', 'noindex, nofollow, noarchive')
+
+      return redirectResponse
     }
   }
 

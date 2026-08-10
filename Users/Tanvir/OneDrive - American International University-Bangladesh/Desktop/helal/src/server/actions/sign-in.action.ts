@@ -1,6 +1,7 @@
 'use server'
 
 import { AuthError } from 'next-auth'
+import { revalidatePath } from 'next/cache'
 import { headers } from 'next/headers'
 import { redirect } from 'next/navigation'
 import { z } from 'zod'
@@ -88,6 +89,21 @@ export async function signInAction(_previous: SignInState, formData: FormData): 
       awaitingCode: secondFactor !== undefined && secondFactor !== '',
     }
   }
+
+  /*
+   * ── PURGE THE ROUTER CACHE BEFORE REDIRECTING ──────────────────────────
+   * The App Router keeps client-side RSC payloads per path. Everything fetched
+   * before this moment was fetched as an ANONYMOUS visitor, and for `/admin/*`
+   * that means a payload whose answer is "you are not signed in, go to
+   * sign-in". Redirecting into that cache replays the pre-authentication
+   * answer to a now-authenticated user, and the router keeps refetching the
+   * same stale entry.
+   *
+   * Signing in changes what every admin route returns, so every admin route's
+   * cached payload is invalid. `'layout'` invalidates the subtree rather than
+   * the single path.
+   */
+  revalidatePath('/admin', 'layout')
 
   // `redirect` throws by design, so it must sit outside the try block —
   // inside, the catch would swallow it and the user would stay on the form

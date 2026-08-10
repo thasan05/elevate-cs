@@ -63,33 +63,25 @@ export async function requireAdminPage(
     redirect(`/admin/sign-in${target}`)
   }
 
-  // A privileged account that has not yet enrolled a second factor may reach
-  // exactly one page: enrolment. Everything else is closed to it.
-  //
-  // Enforced here rather than at sign-in because the user must be able to
-  // authenticate once in order to enrol at all — the alternative is an account
-  // that can never complete setup.
-  if (
-    options.allowPendingEnrolment !== true &&
-    requiresTwoFactor(session.role) &&
-    !session.twoFactorSatisfied
-  ) {
-    redirect(TWO_FACTOR_ENROLMENT_PATH)
-  }
-
+  /*
+   * ── NO SECOND-FACTOR REDIRECT HERE. DELIBERATELY. ──────────────────────
+   * This used to redirect a not-yet-enrolled privileged user to the enrolment
+   * page. Three separate lockouts came out of that one line, because every
+   * redirect needs an exemption for its own destination and each exemption was
+   * wrong in a different way — the last of them reading a request header that
+   * is stale during the internal re-render a `redirect()` causes.
+   *
+   * The gate now RENDERS rather than redirects: the admin layout replaces its
+   * children with `EnrolmentGate` while enrolment is pending. A gate that does
+   * not navigate cannot loop, and there is no path left to compare.
+   *
+   * This function still decides authentication, which is the part that must
+   * not be skipped. Mutations remain closed to a password-only session by
+   * `requireAdminAction`, which throws — that is the real boundary, and it is
+   * unaffected.
+   */
   return session
 }
-
-/**
- * The one page a privileged account may reach before enrolling.
- *
- * Exported so the admin layout can compare against it rather than repeating
- * the literal. The bug this constant exists to prevent was a layout guard that
- * redirected TO this path while rendering it — a 307 to itself, forever, and a
- * permanently unreachable CMS. Two copies of a path string drifting apart is
- * exactly how that comes back.
- */
-export const TWO_FACTOR_ENROLMENT_PATH = '/admin/security/two-factor'
 
 /**
  * For Server Actions and route handlers. Throws rather than redirecting.

@@ -11,6 +11,7 @@ import { assessSpam, enquirySchema, type EnquiryInput } from '@/features/enquiry
 import { enforceRateLimit } from '@/server/auth/rate-limit'
 import { db } from '@/server/db/client'
 import { sendEnquiryNotification, sendEnquiryAcknowledgement } from '@/server/services/email.service'
+import { enquiryReference } from '@/server/services/reference.service'
 
 /**
  * Enquiry submission — the site's only conversion path.
@@ -113,7 +114,7 @@ export async function submitEnquiryAction(raw: unknown): Promise<EnquiryResult> 
     })
 
     // Identical response either way.
-    return { ok: true, reference: referenceFor(enquiry.id, enquiry.createdAt) }
+    return { ok: true, reference: enquiryReference(enquiry.id, enquiry.createdAt) }
   } catch (thrown) {
     const error = normalizeError(thrown)
 
@@ -154,21 +155,6 @@ async function deliverNotifications(enquiryId: string, input: EnquiryInput): Pro
   } catch (error) {
     logger.warn('enquiry acknowledgement failed', { enquiryId, error: String(error) })
   }
-}
-
-/**
- * A short human-quotable reference.
- *
- * Derived from the id, not the id itself — exposing a raw primary key invites
- * enumeration attempts, and a UUID is unusable over the phone.
- */
-function referenceFor(id: string, createdAt: Date): string {
-  const suffix = createHmac('sha256', serverEnv.IP_HASH_SALT)
-    .update(id)
-    .digest('base64url')
-    .slice(0, 6)
-    .toUpperCase()
-  return `${createdAt.getUTCFullYear().toString().slice(2)}${String(createdAt.getUTCMonth() + 1).padStart(2, '0')}-${suffix}`
 }
 
 function hashIp(ip: string | null): string | null {

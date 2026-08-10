@@ -522,6 +522,136 @@ body {
   border-radius: var(--radius);
 }
 
+.admin-nav-locked {
+  margin: 0;
+  padding: var(--space-4);
+  font-size: 0.9375rem;
+  color: var(--slate-500);
+  border-left: 2px solid var(--brass-500);
+  background: var(--lime-100);
+}
+
+/* --- Detail pages ----------------------------------------------------------
+   `.breadcrumb` and `.detail-list` were used by the media detail page before
+   they were ever written. Unstyled they still WORKED — a `<nav>` and a `<dl>`
+   are meaningful without CSS — which is precisely why the omission survived: a
+   missing rule is invisible in a screenshot review and silent in every test.
+   ------------------------------------------------------------------------- */
+
+.breadcrumb {
+  margin-bottom: var(--space-4);
+  font-size: 0.875rem;
+  color: var(--slate-500);
+}
+
+.breadcrumb a {
+  color: var(--brass-700);
+}
+
+/* The separator is decorative and already `aria-hidden`; spacing it away from
+   the labels stops it reading as punctuation attached to either. */
+.breadcrumb span[aria-hidden='true'] {
+  margin-inline: var(--space-2);
+  color: var(--lime-300);
+}
+
+.detail-list {
+  display: grid;
+  /* `auto` on the label column, not a fixed width: "Marked responded" and
+     "Email" differ by a factor of three and a fixed column has to be sized for
+     the longest, which strands the short ones. */
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: var(--space-2) var(--space-6);
+  margin: 0;
+  align-items: baseline;
+}
+
+.detail-list dt {
+  font-size: 0.8125rem;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--slate-500);
+  /* Terms align to the top of a wrapping value rather than floating against
+     its middle. */
+  align-self: start;
+  padding-top: 0.15rem;
+}
+
+.detail-list dd {
+  margin: 0;
+  overflow-wrap: anywhere; /* long email addresses must not widen the page */
+}
+
+.detail-list a {
+  color: var(--brass-700);
+}
+
+/* Below 40rem the two-column pairing collapses. A 12ch label column beside a
+   wrapping email address is unreadable on a phone, and this surface is opened
+   on a phone more than it is admitted. */
+@media (max-width: 40rem) {
+  .detail-list {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0;
+  }
+
+  .detail-list dd + dt {
+    margin-top: var(--space-3);
+  }
+}
+
+/* --- Action rows ----------------------------------------------------------- */
+
+/*
+ * Each transition is its own `<form>`, so the row is a flex container of
+ * forms rather than of buttons. `align-items: center` keeps them on one
+ * baseline; wrapping keeps a four-button row usable at 320px.
+ */
+.admin-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-3);
+  margin-top: var(--space-4);
+}
+
+.admin-actions form {
+  margin: 0;
+}
+
+/* --- Enquiry detail --------------------------------------------------------- */
+
+.enquiry-message-panel {
+  /* The message is the reason the page exists, so it is the one panel that
+     announces itself — a brass rule on the leading edge, matching how the
+     public site marks a pulled quotation. */
+  border-left: 3px solid var(--brass-500);
+}
+
+.enquiry-message {
+  margin: 0;
+  /* `pre-wrap` preserves the paragraph breaks the sender typed. Collapsing
+     them turns a structured brief into a wall, and this audience writes in
+     numbered points. */
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  /* Held near the classic measure. A message pasted from a Word document can
+     be several hundred words and full-width lines are unreadable at that
+     length. */
+  max-width: 68ch;
+  font-size: 1.0625rem;
+  line-height: 1.7;
+}
+
+.enquiry-reference-code {
+  /* Tabular figures and letter-spacing: this string gets read aloud over the
+     telephone, where `0`/`O` and `1`/`I` confusion costs a phone call. */
+  font-family: ui-monospace, 'Cascadia Mono', 'Consolas', monospace;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.04em;
+  color: var(--ink-800);
+}
+
 /* --- Responsive ------------------------------------------------------------ */
 
 @media (max-width: 60rem) {

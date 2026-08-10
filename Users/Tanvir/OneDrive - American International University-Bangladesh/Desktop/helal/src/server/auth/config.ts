@@ -1,7 +1,7 @@
 import NextAuth, { type NextAuthConfig } from 'next-auth'
 import Credentials from 'next-auth/providers/credentials'
 
-import { serverEnv, isProduction } from '@/lib/env.server'
+import { serverEnv } from '@/lib/env.server'
 import { logger } from '@/lib/logger'
 
 import { authenticate } from './login.service'
@@ -21,6 +21,14 @@ import { authenticate } from './login.service'
  * Anything embedded in a JWT is a snapshot that goes stale the moment the
  * underlying record changes, and a stale role in a token is a privilege bug.
  */
+
+/**
+ * Whether cookies should carry the `Secure` flag and the `__Secure-` prefix.
+ *
+ * Derived from the deployment URL rather than from NODE_ENV — see the comment
+ * on `cookies.sessionToken` for the failure that distinction caused.
+ */
+const usesSecureCookies = serverEnv.AUTH_URL.startsWith('https://')
 
 export const authConfig: NextAuthConfig = {
   secret: serverEnv.AUTH_SECRET,
@@ -145,12 +153,32 @@ export const authConfig: NextAuthConfig = {
 
   cookies: {
     sessionToken: {
-      name: isProduction ? '__Secure-authjs.session-token' : 'authjs.session-token',
+      /*
+       * ── KEYED ON THE SCHEME, NOT ON NODE_ENV ──────────────────────────
+       * These were derived from `isProduction`, which conflated "this is a
+       * production build" with "this is served over TLS". They are not the
+       * same thing, and the gap is a running production build on
+       * http://localhost — which is exactly what `pnpm start` and the
+       * end-to-end suite use.
+       *
+       * Chrome refuses to store a `__Secure-`-prefixed cookie that did not
+       * arrive over https. It does so silently. Sign-in therefore appeared to
+       * succeed — correct password, session row written, 303 issued — and the
+       * cookie simply evaporated, so the next request was anonymous and
+       * bounced back to the sign-in page. Every navigation after that
+       * refetched and bounced again, forever.
+       *
+       * The deployment URL is the honest signal: `https://…` in production,
+       * `http://localhost:3000` locally, and the cookie follows it. A real
+       * deployment still gets the prefix and the Secure flag; a local
+       * production build becomes testable instead of silently broken.
+       */
+      name: usesSecureCookies ? '__Secure-authjs.session-token' : 'authjs.session-token',
       options: {
         httpOnly: true,
         sameSite: 'lax',
         path: '/',
-        secure: isProduction,
+        secure: usesSecureCookies,
       },
     },
   },

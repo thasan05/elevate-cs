@@ -51,11 +51,52 @@ function isUnauthenticatedAdminPath(pathname: string): boolean {
  *
  * `frame-ancestors 'none'` supersedes X-Frame-Options and blocks clickjacking.
  * `object-src 'none'` removes the plugin surface entirely.
+ *
+ * ══════════════════════════════════════════════════════════════════════════
+ * WHY THE SCRIPT DIRECTIVE DIFFERS BY SURFACE
+ *
+ * A nonce is generated per request. A statically prerendered page is generated
+ * ONCE, at build time, and served byte-identical to everyone — so there is no
+ * request whose nonce could appear in that HTML. Requiring one there does not
+ * make the page stricter; it makes the page BROKEN.
+ *
+ * That is not a theory. Shipped, it blocked every inline bootstrap script on
+ * every public page in production: React never hydrated, and the entire site
+ * ran with no JavaScript at all. Development never revealed it, because
+ * development sends the policy report-only. The pages still rendered and still
+ * read correctly, which is exactly why it survived review — they were simply
+ * inert.
+ *
+ * Two ways out, and one of them is wrong:
+ *
+ *   • Render everything dynamically so every page can carry a nonce. This
+ *     surrenders the static-first strategy the whole performance argument
+ *     rests on, for an audience largely on mobile connections in Bangladesh.
+ *     Rejected.
+ *
+ *   • Apply the nonce policy only where rendering is already dynamic — the
+ *     admin and the API — and give the public pages a policy that a static
+ *     document can actually satisfy.
+ *
+ * So the admin, which holds the sessions and the enquiry data and is dynamic
+ * anyway, keeps the strongest policy available. The public pages accept
+ * `'unsafe-inline'` for scripts, and that is a real weakening stated plainly
+ * rather than hidden: it is defensible here because nothing on the public site
+ * renders user-supplied HTML. Every value comes from the database as text
+ * through React, which escapes it; there is no comment system, no rich-text
+ * field rendered raw, and enquiry content is never shown publicly. Every other
+ * directive stays identical on both surfaces.
+ * ══════════════════════════════════════════════════════════════════════════
  */
-function buildCsp(nonce: string, reportOnly: boolean): string {
+function buildCsp(nonce: string | null, reportOnly: boolean): string {
+  const scriptSrc =
+    nonce === null
+      ? `script-src 'self' 'unsafe-inline'`
+      : `script-src 'self' 'nonce-${nonce}' 'strict-dynamic'`
+
   const directives = [
     `default-src 'self'`,
-    `script-src 'self' 'nonce-${nonce}' 'strict-dynamic'`,
+    scriptSrc,
     // `unsafe-inline` for styles is a deliberate, bounded concession: the
     // framework emits inline style attributes for image sizing and view
     // transitions. Style injection cannot exfiltrate data here because
@@ -107,25 +148,46 @@ export function middleware(request: NextRequest): NextResponse {
   }
 
   // --- 2. Headers -----------------------------------------------------------
-  const nonce = crypto.randomUUID().replace(/-/g, '')
   const isDevelopment = process.env.NODE_ENV !== 'production'
 
+  // Only the surfaces that are already rendered per request can carry a nonce.
+  // See the header comment on `buildCsp` for why applying one everywhere broke
+  // every public page in production.
+  const usesNonce = pathname.startsWith('/admin') || pathname.startsWith('/api')
+  const nonce = usesNonce ? crypto.randomUUID().replace(/-/g, '') : null
+
   const requestHeaders = new Headers(request.headers)
-  requestHeaders.set('x-nonce', nonce)
+  if (nonce !== null) requestHeaders.set('x-nonce', nonce)
 
   // Server Components have no access to the current pathname. The admin shell
   // needs it for `aria-current` on the active navigation link, so it is passed
   // down as a request header rather than threaded through every page as a prop.
   requestHeaders.set('x-pathname', pathname)
 
+  const csp = buildCsp(nonce, isDevelopment)
+
+  /*
+   * ── THE CSP GOES ON THE REQUEST TOO, AND THAT IS NOT REDUNDANT ─────────
+   * Next.js does not read `x-nonce`. It looks for a `Content-Security-Policy`
+   * header on the INCOMING request, parses `nonce-…` out of it, and stamps
+   * that nonce onto every framework `<script>` tag it emits.
+   *
+   * Set only on the response, as it was, the nonce in the policy matched
+   * nothing in the document and every script carrying it was blocked. Both
+   * halves of this were wrong at once, and both had to be fixed to get a
+   * working page: the nonce has to reach Next, and it must only be demanded
+   * where a per-request nonce can exist at all.
+   */
+  if (nonce !== null) requestHeaders.set('Content-Security-Policy', csp)
+
   const response = NextResponse.next({ request: { headers: requestHeaders } })
 
-  // Report-only first. Shipping a strict CSP straight to enforcement reliably
-  // breaks something, and the failure mode is a blank page on a Friday.
-  // Flip to the enforcing header only after the violation report is clean.
+  // Report-only in development so a violation surfaces in the console without
+  // breaking the overlay and fast refresh, both of which need inline scripts
+  // that do not exist in a production build.
   response.headers.set(
     isDevelopment ? 'Content-Security-Policy-Report-Only' : 'Content-Security-Policy',
-    buildCsp(nonce, isDevelopment),
+    csp,
   )
 
   // Admin responses must never be cached or indexed, at any layer, regardless

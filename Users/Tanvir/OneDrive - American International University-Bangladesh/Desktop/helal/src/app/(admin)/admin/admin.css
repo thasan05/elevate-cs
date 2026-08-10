@@ -531,6 +531,107 @@ body {
   background: var(--lime-100);
 }
 
+/* --- Two-factor enrolment ---------------------------------------------------
+   `.setup-key`, `.steps`, `.recovery-codes` and `.checkbox-label` were written
+   into the enrolment component and never defined here — the same omission as
+   `.breadcrumb` and `.detail-list`, and on the one screen where presentation
+   is part of the security. A recovery code rendered in a proportional font is
+   a recovery code somebody transcribes wrongly.
+   ------------------------------------------------------------------------- */
+
+.steps {
+  margin: 0 0 var(--space-4);
+  padding-left: var(--space-4);
+  line-height: 1.8;
+}
+
+.steps li + li {
+  margin-top: var(--space-2);
+}
+
+/*
+ * The setup key is typed by hand into a phone, character by character.
+ *
+ * Monospace so 0/O and 1/l are distinguishable, generous letter-spacing so the
+ * eye can hold its place across 32 characters, and `user-select: all` so one
+ * click takes the whole string when the authenticator is on this same machine.
+ */
+.setup-key {
+  display: inline-block;
+  padding: 0.2em 0.45em;
+  font-family: ui-monospace, 'Cascadia Mono', 'Consolas', monospace;
+  font-size: 0.9375rem;
+  letter-spacing: 0.1em;
+  word-break: break-all;
+  background: var(--lime-200);
+  border-radius: var(--radius);
+  user-select: all;
+}
+
+.recovery-codes {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(11rem, 1fr));
+  gap: var(--space-2);
+  margin: var(--space-4) 0;
+  padding: var(--space-4);
+  list-style: none;
+  background: var(--lime-200);
+  border-radius: var(--radius);
+}
+
+.recovery-codes code {
+  font-family: ui-monospace, 'Cascadia Mono', 'Consolas', monospace;
+  font-size: 1rem;
+  letter-spacing: 0.06em;
+  /* Selectable individually: each code is used once, and the natural gesture
+     after using one is to select and strike that one. */
+  user-select: all;
+}
+
+/* Printing these is the recommended way to keep them, so the page has to
+   survive it. Grid columns collapse to two, and the surrounding chrome goes. */
+@media print {
+  .admin-header,
+  .admin-nav,
+  .skip-link {
+    display: none;
+  }
+
+  .recovery-codes {
+    grid-template-columns: repeat(2, 1fr);
+    background: none;
+    border: 1px solid #000;
+  }
+}
+
+.checkbox-label {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: var(--space-2);
+  align-items: start;
+  line-height: 1.5;
+  cursor: pointer;
+}
+
+.checkbox-label input {
+  margin-top: 0.2rem;
+  width: 1.125rem;
+  height: 1.125rem;
+  accent-color: var(--brass-700);
+}
+
+/*
+ * `aria-disabled`, not `disabled`.
+ *
+ * A disabled control is removed from the tab order, so a keyboard user who
+ * tabs to it, finds nothing, and cannot discover WHY it does nothing. This one
+ * stays focusable and announces its state; the click handler is what refuses.
+ */
+.button-primary[aria-disabled='true'] {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
 /* --- Detail pages ----------------------------------------------------------
    `.breadcrumb` and `.detail-list` were used by the media detail page before
    they were ever written. Unstyled they still WORKED — a `<nav>` and a `<dl>`

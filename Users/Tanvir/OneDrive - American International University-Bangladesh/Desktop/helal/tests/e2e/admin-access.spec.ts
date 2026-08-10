@@ -1,0 +1,172 @@
+import { expect, test, type Page } from '@playwright/test'
+import { Secret, TOTP } from 'otpauth'
+
+import { E2E_ENQUIRY_ORGANISATION, E2E_OWNER_EMAIL, E2E_OWNER_PASSWORD } from './credentials'
+
+/**
+ * Can the client get into his own CMS?
+ *
+ * ══════════════════════════════════════════════════════════════════════════
+ * WHY THIS SUITE EXISTS
+ *
+ * The first time anyone signed in, four separate defects were sitting in a
+ * row, each of which alone made the admin permanently unreachable: a session
+ * callback that threw on every request, an enrolment page that redirected to
+ * itself, enrolment actions refused for not being enrolled, and recovery codes
+ * that were generated, hashed, stored — and never displayed.
+ *
+ * Every one of them passed typecheck, lint, 127 unit tests, 39 integration
+ * tests and 83 accessibility tests. They had to: none of those ever signed in.
+ * The integration suite calls `resolveSession` directly, which skips the
+ * Auth.js callback entirely, and the accessibility suite only ever loaded the
+ * sign-in FORM.
+ *
+ * So this is not a UI test. It is the test that asks whether the product is
+ * usable at all, and it is the reason a fifth defect of the same shape cannot
+ * reach the client silently.
+ * ══════════════════════════════════════════════════════════════════════════
+ *
+ * Runs serially and in one browser context: it is a single journey, and each
+ * step depends on the state the previous one left behind.
+ */
+
+test.describe.configure({ mode: 'serial' })
+
+/**
+ * ONE page for the whole journey.
+ *
+ * Playwright gives each `test` a fresh browser context, which means a fresh
+ * cookie jar. That is the right default for independent tests and exactly
+ * wrong here: signing in is step one, and every later step depends on it.
+ * Without this the second test ran anonymously and failed on an empty table —
+ * a confusing way to be told "you are not logged in".
+ */
+let page: Page
+
+test.beforeAll(async ({ browser }) => {
+  page = await browser.newPage()
+})
+
+test.afterAll(async () => {
+  await page.close()
+})
+
+/** Matches the server's parameters — see src/server/auth/totp.ts. */
+function currentCode(secretBase32: string): string {
+  return new TOTP({
+    issuer: 'AHRR Admin',
+    label: E2E_OWNER_EMAIL,
+    algorithm: 'SHA1',
+    digits: 6,
+    period: 30,
+    secret: Secret.fromBase32(secretBase32),
+  }).generate()
+}
+
+test.describe('admin access', () => {
+  test('signs in, enrols a second factor, and reaches the CMS', async () => {
+    // ── Sign in ────────────────────────────────────────────────────────────
+    await page.goto('/admin/enquiries')
+
+    // An unauthenticated request is redirected, and the destination is
+    // remembered — losing it would send the client to a dashboard every time.
+    await expect(page).toHaveURL(/\/admin\/sign-in\?callbackUrl=/)
+
+    await page.getByLabel('Email address').fill(E2E_OWNER_EMAIL)
+    await page.getByLabel('Password').fill(E2E_OWNER_PASSWORD)
+    await page.getByRole('button', { name: 'Sign in' }).click()
+
+    // ── Forced enrolment ───────────────────────────────────────────────────
+    // REGRESSION: the gate is RENDERED where the user already is, never
+    // redirected to. Three lockouts came out of redirecting — the last one an
+    // exemption keyed on a request header that goes stale during the internal
+    // re-render a `redirect()` triggers, so the layout redirected to the
+    // enrolment page while rendering it, without end.
+    //
+    // Asserting the url is UNCHANGED is the regression: the user asked for
+    // /admin/enquiries and stays there, seeing the gate.
+    await expect(page.getByRole('heading', { name: 'Two-factor authentication' })).toBeVisible({
+      timeout: 30_000,
+    })
+    await expect(page).toHaveURL(/\/admin\/enquiries/)
+
+    // REGRESSION: the navigation must not offer routes the guard will bounce.
+    await expect(page.getByRole('link', { name: 'Projects' })).toHaveCount(0)
+
+    // REGRESSION: this button called a Server Action that refused the very
+    // user it exists for, and returned 500.
+    await page.getByRole('button', { name: 'Start setup' }).click()
+
+    const setupKey = await page.locator('.setup-key').innerText()
+    expect(setupKey).toMatch(/^[A-Z2-7]{32}$/)
+
+    await page.getByLabel('Six-digit code').fill(currentCode(setupKey))
+    await page.getByRole('button', { name: 'Confirm and finish' }).click()
+
+    // ── Recovery codes ─────────────────────────────────────────────────────
+    // REGRESSION, AND THE MOST DANGEROUS OF THE FOUR: the codes were shown for
+    // no frames at all, because `alreadyEnrolled` — newly true after this very
+    // submission — was checked first. The account ended up enrolled with no
+    // recovery path, and the database looked entirely correct.
+    await expect(page.getByRole('heading', { name: 'Save your recovery codes' })).toBeVisible()
+
+    const codes = await page.locator('.recovery-codes code').allInnerTexts()
+    expect(codes).toHaveLength(10)
+    for (const code of codes) expect(code).toMatch(/^[A-Z0-9]{5}-[A-Z0-9]{5}$/)
+
+    // Continuing is gated on an explicit claim, not on a button people click
+    // reflexively. Unchecked, it must do nothing.
+    const continueButton = page.getByRole('button', { name: 'Continue to the dashboard' })
+    await expect(continueButton).toBeDisabled()
+
+    await page.getByLabel('I have saved these codes somewhere safe').check()
+    await page.getByRole('button', { name: 'Continue to the dashboard' }).click()
+
+    // ── The CMS is now reachable ───────────────────────────────────────────
+    // Enrolment finishes where it started — the url never changed — so the
+    // page originally asked for is what appears once the gate lifts.
+    await expect(page.getByRole('heading', { name: 'Enquiries', level: 1 })).toBeVisible({
+      timeout: 30_000,
+    })
+    await expect(page.getByRole('link', { name: 'Projects' })).toBeVisible()
+  })
+
+  test('opens an enquiry and records a reply', async () => {
+    await page.goto('/admin/enquiries')
+
+    // Targeted by name rather than by position: "the first row" is a property
+    // of the database, not of the feature under test.
+    const enquiry = page.getByRole('link', { name: E2E_ENQUIRY_ORGANISATION }).first()
+    await expect(enquiry).toBeVisible()
+    await enquiry.click()
+
+    await expect(page.getByRole('heading', { name: 'Message' })).toBeVisible()
+
+    // The paragraph breaks the sender typed survive to the screen. Collapsed,
+    // a numbered brief becomes a wall of text.
+    const message = await page.locator('.enquiry-message').innerText()
+    expect(message).toContain('\n\n')
+
+    // The reply opens the operator's own mail client, with the reference in
+    // the subject — and the address must NOT be percent-encoded, which some
+    // clients fail to decode.
+    const replyHref = await page.getByRole('link', { name: /^Reply to / }).getAttribute('href')
+    expect(replyHref).toMatch(/^mailto:[^%]+@/)
+    expect(replyHref).toContain('subject=Re')
+
+    await page.getByRole('button', { name: 'Mark responded' }).click()
+
+    await expect(page.locator('.page-intro')).toContainText('Responded')
+    // Every state can be left. A mis-click on an enquiry from a Ministry must
+    // not be a one-way door.
+    await expect(page.getByRole('button', { name: 'Not responded after all' })).toBeVisible()
+  })
+
+  test('signing out closes the session', async () => {
+    await page.goto('/admin')
+    await page.getByRole('button', { name: 'Sign out' }).click()
+
+    await page.goto('/admin/enquiries')
+    await expect(page).toHaveURL(/\/admin\/sign-in/)
+  })
+})

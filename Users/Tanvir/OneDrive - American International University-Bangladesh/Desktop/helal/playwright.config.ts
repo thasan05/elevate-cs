@@ -16,6 +16,11 @@ export default defineConfig({
   testDir: './tests',
   fullyParallel: true,
 
+  // Provisions the account the e2e suite signs in with. Non-destructive: it
+  // creates and resets one user, and truncates nothing, so it is safe against
+  // the same database the a11y suite reads content from.
+  globalSetup: './tests/e2e/global-setup.ts',
+
   // No `.only` reaches main. It is the most common way a suite silently stops
   // covering anything.
   forbidOnly: Boolean(process.env.CI),

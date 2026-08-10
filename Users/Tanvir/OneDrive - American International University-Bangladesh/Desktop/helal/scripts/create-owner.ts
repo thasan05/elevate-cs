@@ -62,52 +62,94 @@ async function main(): Promise<void> {
     return
   }
 
+  /*
+   * Refused BEFORE anything is typed.
+   *
+   * The service checks this too, and has to — it is the rule, and the database
+   * index behind it is the guarantee. Checking here as well is about the
+   * person at the keyboard: without it they answered four questions, including
+   * choosing and confirming a password, and were told only then that the
+   * account could not be created. A refusal that arrives after the work is a
+   * refusal that wasted it.
+   */
+  const existingOwner = await db.user.findFirst({
+    where: { role: 'OWNER', deletedAt: null },
+    select: { email: true, createdAt: true },
+  })
+
+  if (existingOwner !== null) {
+    console.error(`An Owner already exists: ${existingOwner.email}`)
+    console.error(`Created ${existingOwner.createdAt.toISOString().slice(0, 10)}.`)
+    console.error('')
+    console.error('This system permits one. If it is locked out, reset its password;')
+    console.error('if it must be replaced, deactivate it first.')
+    process.exitCode = 1
+    return
+  }
+
   console.log('Creating the Owner account.\n')
 
   const rl = createInterface({ input: stdin, output: stdout })
 
+  let name: string
+  let email: string
+
   try {
-    const name = (await rl.question('Full name: ')).trim()
-    const email = (await rl.question('Email: ')).trim()
-
-    console.log('')
-    console.log('Password: at least 12 characters. Length beats complexity —')
-    console.log('four unrelated words are stronger than P@ssw0rd! and easier to type.')
-    console.log('')
-
-    const password = await readSecret('Password: ')
-    const confirmation = await readSecret('Repeat password: ')
-
-    if (password !== confirmation) {
-      console.error('\nThose did not match. Nothing was created.')
-      process.exitCode = 1
-      return
-    }
-
-    console.log('\nChecking the password against known breach corpora…')
-    console.log('Hashing (argon2id, 64 MiB — this takes a moment by design)…')
-
-    const result = await createOwnerAccount(db, { name, email, password })
-
-    if (!result.ok) {
-      console.error(`\n${result.reason}`)
-      process.exitCode = 1
-      return
-    }
-
-    console.log('\n─────────────────────────────────────────────')
-    console.log(`Owner created: ${result.email}`)
-    console.log('─────────────────────────────────────────────\n')
-    console.log('Next:')
-    console.log('  1. Sign in at /admin/sign-in')
-    console.log('  2. You will be sent straight to two-factor enrolment. It is')
-    console.log('     mandatory for this role and cannot be skipped.')
-    console.log('  3. Store the ten recovery codes somewhere that is not this')
-    console.log('     computer. They are shown once, and are the only way back')
-    console.log('     in if the authenticator device is lost.\n')
+    name = (await rl.question('Full name: ')).trim()
+    email = (await rl.question('Email: ')).trim()
   } finally {
+    /*
+     * ── CLOSED BEFORE THE PASSWORD IS TYPED. THIS IS THE ECHO FIX. ────────
+     * A readline interface attached to a TTY echoes every keystroke itself.
+     * Leaving it open across `readSecret` meant TWO readers on one stream:
+     * the raw-mode reader below suppressed nothing, because readline was
+     * printing each character as it arrived.
+     *
+     * The result was a password typed in full, in clear text, into the
+     * terminal and its scrollback — the exact outcome the raw-mode reader
+     * exists to prevent, and it took using the script to notice. One reader
+     * at a time, always.
+     */
     rl.close()
   }
+
+  console.log('')
+  console.log('Password: at least 12 characters. Length beats complexity —')
+  console.log('four unrelated words are stronger than P@ssw0rd! and easier to type.')
+  console.log('Nothing appears as you type, not even dots — dots leak the length')
+  console.log('to anyone looking at your screen.')
+  console.log('')
+
+  const password = await readSecret('Password: ')
+  const confirmation = await readSecret('Repeat password: ')
+
+  if (password !== confirmation) {
+    console.error('\nThose did not match. Nothing was created.')
+    process.exitCode = 1
+    return
+  }
+
+  console.log('\nChecking the password against known breach corpora…')
+  console.log('Hashing (argon2id, 64 MiB — this takes a moment by design)…')
+
+  const result = await createOwnerAccount(db, { name, email, password })
+
+  if (!result.ok) {
+    console.error(`\n${result.reason}`)
+    process.exitCode = 1
+    return
+  }
+
+  console.log('\n─────────────────────────────────────────────')
+  console.log(`Owner created: ${result.email}`)
+  console.log('─────────────────────────────────────────────\n')
+  console.log('Next:')
+  console.log('  1. Sign in at /admin/sign-in')
+  console.log('  2. You will be sent straight to two-factor enrolment. It is')
+  console.log('     mandatory for this role and cannot be skipped.')
+  console.log('  3. Store the ten recovery codes somewhere that is not this')
+  console.log('     computer. They are shown once, and are the only way back')
+  console.log('     in if the authenticator device is lost.\n')
 }
 
 const ENTER_CR = 0x0d

@@ -3,7 +3,8 @@ import { headers } from 'next/headers'
 import type { ReactNode } from 'react'
 
 import { AdminShell } from '@/features/admin/components/AdminShell'
-import { requireAdminPage } from '@/server/auth/guard'
+import { requireAdminPage, TWO_FACTOR_ENROLMENT_PATH } from '@/server/auth/guard'
+import { requiresTwoFactor } from '@/server/auth/totp'
 import { getAttentionQueue } from '@/server/repositories/attention.repository'
 import { toViewerScope } from '@/server/auth/session'
 
@@ -37,8 +38,34 @@ export default async function AdminLayout({ children }: { children: ReactNode })
   const requestHeaders = await headers()
   const pathname = requestHeaders.get('x-pathname') ?? '/admin'
 
-  const session = await requireAdminPage({ returnTo: pathname })
+  /*
+   * ── THE LAYOUT GUARD MUST EXEMPT THE ENROLMENT PAGE ────────────────────
+   * The enrolment page passes `allowPendingEnrolment` to its own guard call,
+   * and that is not sufficient: this layout wraps it, runs first, and its
+   * redirect wins. The observed symptom was `GET /admin/security/two-factor
+   * 307` repeating without end — the second lockout of this exact shape, after
+   * the sign-in page, which was solved by moving it to its own route group.
+   *
+   * Moving is wrong here. This page is also the ONGOING management screen for
+   * an already-enrolled user, reached from the navigation, and it should keep
+   * the admin chrome when used that way.
+   *
+   * So the exemption is an exact-path comparison rather than a flag on the
+   * layout. Every other admin route — including any added later — still gets
+   * the full guard by default, which is the property worth protecting.
+   */
+  const isEnrolmentPage = pathname === TWO_FACTOR_ENROLMENT_PATH
+
+  const session = await requireAdminPage({
+    returnTo: pathname,
+    ...(isEnrolmentPage ? { allowPendingEnrolment: true } : {}),
+  })
   const scope = toViewerScope(session)
+
+  // Navigation is suppressed until the second factor exists. Rendering links
+  // that every click bounces back from is worse than rendering none: it reads
+  // as a broken CMS rather than as a gate the user is meant to pass through.
+  const enrolmentPending = !session.twoFactorSatisfied && requiresTwoFactor(session.role)
 
   // Fetched in the layout so the count is on the navigation badge from every
   // page, not only the dashboard. A failure here must not take down the whole
@@ -57,6 +84,7 @@ export default async function AdminLayout({ children }: { children: ReactNode })
       user={{ name: session.name, email: session.email, role: session.role }}
       pathname={pathname}
       attentionCount={attentionCount}
+      navigationLocked={enrolmentPending}
     >
       {children}
     </AdminShell>

@@ -29,19 +29,20 @@ export function TwoFactorEnrolment({ alreadyEnrolled }: { alreadyEnrolled: boole
   const [enrolment, setEnrolment] = useState<EnrolmentState | null>(null)
   const [saved, setSaved] = useState(false)
 
-  if (alreadyEnrolled) {
-    return (
-      <section className="panel">
-        <h2>Set up</h2>
-        <p>
-          Your account already uses an authenticator app. To change devices, ask your developer to reset it —
-          a self-service reset would defeat the point of having a second factor.
-        </p>
-      </section>
-    )
-  }
-
   // --- Step 3: recovery codes ------------------------------------------------
+  //
+  // ── ORDER IS LOAD-BEARING: THIS MUST PRECEDE `alreadyEnrolled` ──────────
+  // Confirming enrolment writes `totpEnabledAt`, so the server re-renders this
+  // component with `alreadyEnrolled` newly true. Checked first, that branch
+  // returned the "already set up" panel and this one never ran — and the ten
+  // recovery codes, which exist only in this state object and are stored as
+  // hashes that cannot be reversed, were discarded before being painted once.
+  //
+  // The account ended up enrolled with no recovery path at all: lose the
+  // phone, lose the CMS. Nothing in the database looked wrong, which is why it
+  // took signing in through a browser to find.
+  //
+  // A completed enrolment in THIS render always wins over the server's view.
   if (state.step === 'complete') {
     return (
       <section className="panel" aria-labelledby="recovery-heading">
@@ -87,6 +88,18 @@ export function TwoFactorEnrolment({ alreadyEnrolled }: { alreadyEnrolled: boole
         >
           Continue to the dashboard
         </a>
+      </section>
+    )
+  }
+
+  if (alreadyEnrolled) {
+    return (
+      <section className="panel">
+        <h2>Set up</h2>
+        <p>
+          Your account already uses an authenticator app. To change devices, ask your developer to reset it —
+          a self-service reset would defeat the point of having a second factor.
+        </p>
       </section>
     )
   }

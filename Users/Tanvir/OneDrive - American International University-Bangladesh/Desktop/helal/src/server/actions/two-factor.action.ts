@@ -42,7 +42,7 @@ export type EnrolmentState =
   | { step: 'error'; message: string; secretBase32?: string; otpauthUri?: string }
 
 export async function beginEnrolmentAction(): Promise<EnrolmentState> {
-  const { session } = await requireAdminAction()
+  const { session } = await requireAdminAction({ allowPendingEnrolment: true })
 
   if (session.twoFactorSatisfied) {
     return { step: 'error', message: 'Two-factor authentication is already set up on this account.' }
@@ -66,7 +66,7 @@ export async function confirmEnrolmentAction(
   _previous: EnrolmentState,
   formData: FormData,
 ): Promise<EnrolmentState> {
-  const { session, scope } = await requireAdminAction()
+  const { session, scope } = await requireAdminAction({ allowPendingEnrolment: true })
 
   const parsed = confirmSchema.safeParse(Object.fromEntries(formData))
   if (!parsed.success) {

@@ -87,10 +87,40 @@ export const authConfig: NextAuthConfig = {
   ],
 
   callbacks: {
+    /**
+     * Copies the session id into the token, once.
+     *
+     * ── THE TYPE HERE IS A LIE, AND IT COSTS THE WHOLE CMS ────────────────
+     * Auth.js types `user` as always present. It is present only on the FIRST
+     * invocation, immediately after `authorize` returns. Every later call —
+     * one per session read, so one per request — passes `undefined`.
+     *
+     * `'sessionId' in undefined` throws a TypeError. The throw happens inside
+     * Auth.js, which converts it to a JWTSessionError and returns a null
+     * session rather than propagating. The visible result is a sign-in that
+     * validates the password, writes the session row, sets the cookie,
+     * redirects — and lands back on the sign-in form, for ever. Total lockout,
+     * with a stack trace that names an internal file rather than this one.
+     *
+     * So `user` is narrowed through `unknown`: the declared type cannot be
+     * trusted, and writing the check as though it can is what produced the
+     * bug. The narrowing also removes the need for a second `typeof` on the
+     * property, which the `in` operator has already established.
+     */
     jwt: ({ token, user }) => {
-      if ('sessionId' in user && typeof user.sessionId === 'string') {
-        token.sessionId = user.sessionId
+      const credentials: unknown = user
+
+      if (
+        typeof credentials === 'object' &&
+        credentials !== null &&
+        'sessionId' in credentials &&
+        typeof credentials.sessionId === 'string'
+      ) {
+        token.sessionId = credentials.sessionId
       }
+
+      // Returned unchanged on every subsequent call, which is what keeps the
+      // claim alive across requests.
       return token
     },
 

@@ -74,14 +74,39 @@ export async function requireAdminPage(
     requiresTwoFactor(session.role) &&
     !session.twoFactorSatisfied
   ) {
-    redirect('/admin/security/two-factor')
+    redirect(TWO_FACTOR_ENROLMENT_PATH)
   }
 
   return session
 }
 
-/** For Server Actions and route handlers. Throws rather than redirecting. */
-export async function requireAdminAction(): Promise<{
+/**
+ * The one page a privileged account may reach before enrolling.
+ *
+ * Exported so the admin layout can compare against it rather than repeating
+ * the literal. The bug this constant exists to prevent was a layout guard that
+ * redirected TO this path while rendering it — a 307 to itself, forever, and a
+ * permanently unreachable CMS. Two copies of a path string drifting apart is
+ * exactly how that comes back.
+ */
+export const TWO_FACTOR_ENROLMENT_PATH = '/admin/security/two-factor'
+
+/**
+ * For Server Actions and route handlers. Throws rather than redirecting.
+ *
+ * `allowPendingEnrolment` is the action-side counterpart of the page-side flag,
+ * and it exists for the same reason. The enrolment PAGE renders for a user who
+ * has not yet enrolled; the buttons on it call Server Actions, which run
+ * through here, which refused them — so the page loaded, the button returned
+ * 500, and the account was still locked out. Third variant of one mistake:
+ * every guard on the path to enrolment has to make an exception for enrolment.
+ *
+ * Only the two enrolment actions may pass it. Disabling a second factor, or
+ * regenerating recovery codes, requires one that is already satisfied.
+ */
+export async function requireAdminAction(
+  options: { allowPendingEnrolment?: boolean } = {},
+): Promise<{
   session: AuthenticatedSession
   scope: ViewerScope
 }> {
@@ -89,7 +114,11 @@ export async function requireAdminAction(): Promise<{
   const sessionId = typeof token?.sessionId === 'string' ? token.sessionId : undefined
   const session = await requireSession(sessionId)
 
-  if (requiresTwoFactor(session.role) && !session.twoFactorSatisfied) {
+  if (
+    options.allowPendingEnrolment !== true &&
+    requiresTwoFactor(session.role) &&
+    !session.twoFactorSatisfied
+  ) {
     throw new ForbiddenError({ reason: 'two_factor_not_enrolled', role: session.role })
   }
 

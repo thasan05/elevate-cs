@@ -66,9 +66,27 @@ export interface AdminShellProps {
   /** Current pathname, for `aria-current`. */
   pathname: string
   attentionCount: number
+  /**
+   * Set while a privileged account still has to enrol a second factor.
+   *
+   * The guard already refuses every other route in that state. Rendering the
+   * links anyway would mean every click bounces back to enrolment with no
+   * explanation, which reads as a broken CMS rather than as a gate. The nav is
+   * replaced by a sentence saying why.
+   *
+   * Presentation only — hiding a link has never been access control, and each
+   * route re-checks for itself.
+   */
+  navigationLocked?: boolean
 }
 
-export function AdminShell({ children, user, pathname, attentionCount }: AdminShellProps) {
+export function AdminShell({
+  children,
+  user,
+  pathname,
+  attentionCount,
+  navigationLocked = false,
+}: AdminShellProps) {
   return (
     <div className="admin-layout">
       {/* First tab stop. Keyboard users must not traverse ~15 nav links to
@@ -78,10 +96,19 @@ export function AdminShell({ children, user, pathname, attentionCount }: AdminSh
       </a>
 
       <header className="admin-header">
-        <Link href="/admin" className="admin-brand">
-          <span aria-hidden="true">AHRR</span>
-          <span className="visually-hidden">Admin home</span>
-        </Link>
+        {/* Not a link while enrolment is pending: it points at the dashboard,
+            which the guard bounces straight back. A control that visibly does
+            nothing is worse than no control. */}
+        {navigationLocked ? (
+          <span className="admin-brand" aria-hidden="true">
+            AHRR
+          </span>
+        ) : (
+          <Link href="/admin" className="admin-brand">
+            <span aria-hidden="true">AHRR</span>
+            <span className="visually-hidden">Admin home</span>
+          </Link>
+        )}
 
         <div className="admin-header-meta">
           <span className="admin-user">
@@ -105,7 +132,13 @@ export function AdminShell({ children, user, pathname, attentionCount }: AdminSh
 
       <div className="admin-body">
         <nav className="admin-nav" aria-label="Admin sections">
-          {NAV_SECTIONS.map((section) => {
+          {navigationLocked ? (
+            <p className="admin-nav-locked">
+              The rest of the CMS opens once you have set up two-factor authentication.
+            </p>
+          ) : null}
+
+          {navigationLocked ? null : NAV_SECTIONS.map((section) => {
             const visible = section.items.filter(
               (item) => item.roles === undefined || item.roles.includes(user.role),
             )

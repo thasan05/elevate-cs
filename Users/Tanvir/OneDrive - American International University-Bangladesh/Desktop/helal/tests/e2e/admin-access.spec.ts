@@ -1,7 +1,7 @@
 import { expect, test, type Page } from '@playwright/test'
 import { Secret, TOTP } from 'otpauth'
 
-import { E2E_ENQUIRY_ORGANISATION, E2E_OWNER_EMAIL, E2E_OWNER_PASSWORD } from './credentials'
+import { E2E_ENQUIRY_ORGANISATION, E2E_USER_EMAIL, E2E_USER_PASSWORD } from './credentials'
 
 /**
  * Can the client get into his own CMS?
@@ -55,7 +55,7 @@ test.afterAll(async () => {
 function currentCode(secretBase32: string): string {
   return new TOTP({
     issuer: 'AHRR Admin',
-    label: E2E_OWNER_EMAIL,
+    label: E2E_USER_EMAIL,
     algorithm: 'SHA1',
     digits: 6,
     period: 30,
@@ -72,8 +72,8 @@ test.describe('admin access', () => {
     // remembered — losing it would send the client to a dashboard every time.
     await expect(page).toHaveURL(/\/admin\/sign-in\?callbackUrl=/)
 
-    await page.getByLabel('Email address').fill(E2E_OWNER_EMAIL)
-    await page.getByLabel('Password').fill(E2E_OWNER_PASSWORD)
+    await page.getByLabel('Email address').fill(E2E_USER_EMAIL)
+    await page.getByLabel('Password').fill(E2E_USER_PASSWORD)
     await page.getByRole('button', { name: 'Sign in' }).click()
 
     // ── Forced enrolment ───────────────────────────────────────────────────

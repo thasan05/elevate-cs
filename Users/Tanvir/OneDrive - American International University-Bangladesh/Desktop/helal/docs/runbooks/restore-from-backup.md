@@ -12,12 +12,25 @@ commonly falsified claim in production systems.
 
 | What                   | Where                                     | Retention  |
 | ---------------------- | ----------------------------------------- | ---------- |
-| Database, continuous   | Provider point-in-time restore            | 30 days    |
-| Database, nightly dump | Object storage — **a different provider** | 90 days    |
+| Database file          | Nightly copy of `data/site.db`            | 90 days    |
+| Database file, offsite | Object storage — **a different provider** | 90 days    |
 | Media                  | Object versioning                         | 90 days    |
 | Media, replicated      | Second region                             | 30 days    |
 | Audit log export       | Cold storage                              | 24 months  |
 | Code + config          | Git, plus one mirror                      | indefinite |
+
+**The database is one file, and that cuts both ways.** Backing it up is a file
+copy, which is as simple as this gets — but there is no provider quietly
+keeping point-in-time snapshots on your behalf either. If nothing copies
+`data/site.db` on a schedule, there is no backup, and the first anyone hears of
+it is the day it is needed.
+
+Copy it with SQLite's own backup command rather than `cp`. A plain copy of a
+file being written to can capture a torn page:
+
+```bash
+sqlite3 data/site.db ".backup 'backups/site-$(date +%F).db'"
+```
 
 Two providers hold recoverable copies deliberately. A single-vendor account
 suspension or billing failure is a real failure mode for a small project, and
@@ -57,19 +70,21 @@ source: find the last known-good action.
 ### 2. Restore to a NEW branch — never over the top
 
 ```bash
-# Provider PITR to a new branch at the chosen timestamp
-neonctl branches create --name restore-YYYYMMDD-HHMM --parent-timestamp <ISO8601>
+# Keep the damaged file. It is evidence, and it holds every legitimate edit
+# made after the incident — which you may need to replay by hand.
+mv data/site.db data/site.db.incident-$(date +%F-%H%M)
+
+cp backups/site-<chosen-date>.db data/restored.db
 ```
 
 Restoring in place destroys the evidence of what happened and removes any
 chance of recovering rows written after the incident. Always restore beside the
-damaged database, never onto it.
+damaged file, never onto it.
 
-If PITR is unavailable, use the nightly dump:
+Point the application at the restored copy only once it has been verified:
 
 ```bash
-createdb ahrr_restore
-pg_restore --no-owner --no-privileges --dbname=ahrr_restore latest.dump
+DATABASE_URL=file:../data/restored.db pnpm exec tsx scripts/verify-restore.ts
 ```
 
 ### 3. Verify before promoting
@@ -84,11 +99,16 @@ DATABASE_URL=<restored> pnpm exec tsx scripts/verify-restore.ts
 Check by hand as well:
 
 - [ ] Row counts are plausible — projects, media, enquiries, audit entries.
-- [ ] **Constraints survived.** `\d+ testimonials` must show
-      `testimonial_requires_written_consent`. `pg_dump` restores these, but a
-      partial or `--data-only` restore does not.
-- [ ] **Triggers survived.** `\dft` should list the EXIF, clearance and
-      estimated-statistic functions.
+- [ ] **The governance rules survived.** They are triggers, and a file copy
+      brings them with it — but a database rebuilt by replaying migrations, or
+      one exported and re-imported row by row, may not:
+
+      ```bash
+      sqlite3 data/restored.db         "SELECT name FROM sqlite_master WHERE type='trigger' ORDER BY name"
+      ```
+
+      Expect 39. Anything fewer means the file is ungoverned and must not be
+      promoted.
 - [ ] The audit log is present and its immutability trigger is attached.
 - [ ] A sample of media rows resolves to a real object in storage.
 - [ ] `pnpm test:integration` passes against the restored database. **This is

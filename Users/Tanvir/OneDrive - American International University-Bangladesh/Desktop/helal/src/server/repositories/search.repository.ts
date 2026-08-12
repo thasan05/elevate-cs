@@ -1,25 +1,38 @@
 import 'server-only'
 
-import { Prisma } from '@prisma/client'
-
 import { db } from '@/server/db/client'
 
+import { PUBLIC_SCOPE, visibleProjectWhere, visibleWhere } from './scope'
+
 /**
- * Site search — PostgreSQL full-text, no second datastore.
- *
- * At ~55 documents a dedicated search engine would add a service to run,
- * monitor, secure, back up and keep in sync, in exchange for relevance
- * improvements nobody would notice. Phase 3 §12 asks for TIGHT matching over
- * fuzzy noise, which is exactly what a constrained field set plus a bounded
- * trigram fallback delivers.
+ * Site search.
  *
  * ══════════════════════════════════════════════════════════════════════════
- * KNOWN LIMITATION, RECORDED SO IT IS NOT DISCOVERED LATER
- * PostgreSQL ships no Bengali text-search configuration. Bangla content uses
- * the `simple` configuration, which does no stemming — so a Bangla search
- * matches word forms literally and relies on trigram similarity for the rest.
- * This is the strongest technical argument for adopting Meilisearch when
- * localisation lands, and it is a decision to revisit AT that point, not now.
+ * WHY THIS IS NO LONGER FULL-TEXT SEARCH
+ *
+ * It was PostgreSQL `tsvector` with a `pg_trgm` similarity fallback: generated
+ * search columns, weighted fields, `ts_rank` ordering. None of that exists in
+ * SQLite, and the database is now a single file with no server.
+ *
+ * The replacement is substring matching with relevance scored in TypeScript.
+ * That sounds like a downgrade and at a different scale it would be — but the
+ * corpus is about 55 documents, of which ten are currently published. Every
+ * candidate row fits comfortably in memory, so the ranking can be computed
+ * exactly rather than approximated by a stemmer.
+ *
+ * What is genuinely lost is stemming: searching "engineered" no longer matches
+ * "engineering". At this size that costs a handful of hits and is visible to
+ * nobody. If the corpus reaches a few hundred documents, SQLite's FTS5 is the
+ * upgrade path and this module is the only thing that changes.
+ *
+ * What is genuinely GAINED is worth more than the stemming. The old
+ * implementation was raw SQL, and it could not call `visibleProjectWhere` — so
+ * the publication rules were copied into the query by hand, with a comment
+ * warning that the two MUST be kept in sync. That is a leak waiting to happen:
+ * anyone adding a visibility condition to the shared helper would have had no
+ * reason to look in here, and search would have started surfacing projects the
+ * client never cleared. Going through the query builder makes the shared
+ * filter the only definition there is.
  * ══════════════════════════════════════════════════════════════════════════
  *
  * Reference: 04-TECHNICAL-ARCHITECTURE.md §1.7, §7.3
@@ -39,22 +52,50 @@ export interface SearchHit {
 const MAX_RESULTS_PER_GROUP = 8
 
 /**
- * Trigram similarity floor.
+ * How many rows to score before trimming.
  *
- * 0.4 tolerates roughly one transposition or a missing character in a
- * medium-length word. Lower values start returning genuinely unrelated
- * projects, which on a credibility site reads as a broken search rather than a
- * generous one.
+ * The database narrows by substring; this bounds what that can return so a
+ * single-letter query cannot pull the whole table into memory. Generous
+ * relative to the corpus, so ranking still sees every real candidate.
  */
-const SIMILARITY_THRESHOLD = 0.4
+const CANDIDATE_LIMIT = 100
 
 /**
- * Converts user input into a safe `tsquery`.
+ * Relevance, in descending order of how much a reader cares:
  *
- * `websearch_to_tsquery` accepts quoted phrases and `-exclusions` without ever
- * throwing on malformed input — unlike `to_tsquery`, which raises a syntax
- * error on a stray operator and would turn a typo into a 500.
+ *   1.0  the title IS the query
+ *   0.8  the title starts with it — "Baridhara" finding "Baridhara Diplomatic…"
+ *   0.6  a whole word inside the title
+ *   0.4  anywhere in the title
+ *   0.2  only in the supporting text
+ *
+ * Ties break on how much of the title the match accounts for, so a short exact
+ * title outranks a long one that merely contains the phrase.
  */
+function score(query: string, title: string, context: string | null): number {
+  const q = query.toLowerCase()
+  const t = title.toLowerCase()
+
+  const base =
+    t === q
+      ? 1
+      : t.startsWith(q)
+        ? 0.8
+        : new RegExp(`\\b${q.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}`, 'u').test(t)
+          ? 0.6
+          : t.includes(q)
+            ? 0.4
+            : (context ?? '').toLowerCase().includes(q)
+              ? 0.2
+              : 0
+
+  if (base === 0) return 0
+
+  // Proportion of the title the query accounts for, worth at most 0.1 so it
+  // orders within a tier and never promotes across one.
+  return base + Math.min(q.length / Math.max(t.length, 1), 1) * 0.1
+}
+
 export async function search(rawQuery: string, locale = 'en'): Promise<SearchHit[]> {
   const query = rawQuery.trim().slice(0, 100)
   if (query.length < 2) return []
@@ -64,82 +105,63 @@ export async function search(rawQuery: string, locale = 'en'): Promise<SearchHit
     searchArticles(query, locale),
   ])
 
-  return [...projects, ...articles].sort((a, b) => b.rank - a.rank)
+  return [...projects, ...articles]
+    .filter((hit) => hit.rank > 0)
+    .sort((a, b) => b.rank - a.rank)
 }
 
 async function searchProjects(query: string, locale: string): Promise<SearchHit[]> {
-  /*
-   * Every value is a bound parameter. Prisma's tagged template produces a
-   * parameterised statement — the interpolations below are placeholders, not
-   * string concatenation, so this is not an injection surface.
-   *
-   * The visibility predicates are repeated inline because raw SQL cannot reuse
-   * `visibleProjectWhere`. They MUST stay in sync with it: without
-   * `textPermission = 'GRANTED'`, search would surface projects the client has
-   * not cleared for publication — a leak through a side door.
-   */
-  const rows = await db.$queryRaw<
-    { id: string; slug: string; name: string; location: string | null; rank: number }[]
-  >(Prisma.sql`
-    SELECT
-      p.id,
-      p.slug,
-      p.name,
-      p."locationDetail" AS location,
-      GREATEST(
-        ts_rank(p.search_vector, websearch_to_tsquery('simple', ${query})),
-        similarity(p.name, ${query}) * 0.5
-      ) AS rank
-    FROM projects p
-    WHERE p."deletedAt" IS NULL
-      AND p.status = 'PUBLISHED'
-      AND p."publishedAt" <= now()
-      AND p."textPermission" = 'GRANTED'
-      AND p.locale = ${locale}
-      AND (
-        p.search_vector @@ websearch_to_tsquery('simple', ${query})
-        OR similarity(p.name, ${query}) > ${SIMILARITY_THRESHOLD}
-      )
-    ORDER BY rank DESC
-    LIMIT ${MAX_RESULTS_PER_GROUP}
-  `)
+  const rows = await db.project.findMany({
+    where: {
+      // The shared filter, not a copy of it. This is the whole reason the
+      // module stopped using raw SQL: `visibleProjectWhere` already excludes
+      // drafts, soft-deleted rows, future publication dates and — critically —
+      // anything without granted text permission.
+      ...visibleProjectWhere(PUBLIC_SCOPE),
+      locale,
+      OR: [
+        { name: { contains: query } },
+        { locationDetail: { contains: query } },
+        { scopeSummary: { contains: query } },
+      ],
+    },
+    select: { id: true, slug: true, name: true, locationDetail: true, scopeSummary: true },
+    take: CANDIDATE_LIMIT,
+  })
 
-  return rows.map((row) => ({
-    group: 'projects' as const,
-    id: row.id,
-    slug: row.slug,
-    title: row.name,
-    context: row.location,
-    rank: row.rank,
-  }))
+  return rows
+    .map((row) => ({
+      group: 'projects' as const,
+      id: row.id,
+      slug: row.slug,
+      title: row.name,
+      context: row.locationDetail,
+      rank: score(query, row.name, `${row.locationDetail ?? ''} ${row.scopeSummary ?? ''}`),
+    }))
+    .sort((a, b) => b.rank - a.rank)
+    .slice(0, MAX_RESULTS_PER_GROUP)
 }
 
 async function searchArticles(query: string, locale: string): Promise<SearchHit[]> {
-  const rows = await db.$queryRaw<
-    { id: string; slug: string; title: string; standfirst: string | null; rank: number }[]
-  >(Prisma.sql`
-    SELECT
-      a.id,
-      a.slug,
-      a.title,
-      a.standfirst,
-      ts_rank(a.search_vector, websearch_to_tsquery('english', ${query})) AS rank
-    FROM articles a
-    WHERE a."deletedAt" IS NULL
-      AND a.status = 'PUBLISHED'
-      AND a."publishedAt" <= now()
-      AND a.locale = ${locale}
-      AND a.search_vector @@ websearch_to_tsquery('english', ${query})
-    ORDER BY rank DESC
-    LIMIT ${MAX_RESULTS_PER_GROUP}
-  `)
+  const rows = await db.article.findMany({
+    where: {
+      ...visibleWhere(PUBLIC_SCOPE),
+      locale,
+      OR: [{ title: { contains: query } }, { standfirst: { contains: query } }],
+    },
+    select: { id: true, slug: true, title: true, standfirst: true },
+    take: CANDIDATE_LIMIT,
+  })
 
-  return rows.map((row) => ({
-    group: 'articles' as const,
-    id: row.id,
-    slug: row.slug,
-    title: row.title,
-    context: row.standfirst,
-    rank: row.rank,
-  }))
+  return rows
+    .map((row) => ({
+      group: 'articles' as const,
+      id: row.id,
+      slug: row.slug,
+      title: row.title,
+      context: row.standfirst,
+      rank: score(query, row.title, row.standfirst),
+    }))
+    .sort((a, b) => b.rank - a.rank)
+    .slice(0, MAX_RESULTS_PER_GROUP)
 }

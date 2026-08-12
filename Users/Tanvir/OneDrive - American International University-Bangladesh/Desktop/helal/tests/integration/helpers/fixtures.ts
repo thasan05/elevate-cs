@@ -30,12 +30,6 @@ export interface BaseFixtures {
 }
 
 /**
- * Order matters: children before parents, because foreign keys are RESTRICT
- * for meaningful references by design. `TRUNCATE ... CASCADE` in a single
- * statement is faster and avoids maintaining a delete order that silently
- * rots as tables are added.
- */
-/**
  * Opt-in guard for the destructive operation itself.
  *
  * Placed here rather than in the suite setup so that tests which never touch
@@ -64,19 +58,50 @@ export async function resetDatabase(db: PrismaClient): Promise<void> {
   // The underscore is escaped deliberately: in LIKE, `_` matches any single
   // character, so an unescaped '_prisma%' would also exclude unrelated tables
   // whose second character onward happens to spell "prisma".
-  const tables = await db.$queryRaw<{ tablename: string }[]>`
-    SELECT tablename FROM pg_tables
-    WHERE schemaname = 'public' AND tablename NOT LIKE '\_prisma%' ESCAPE '\'
+  const tables = await db.$queryRaw<{ name: string }[]>`
+    SELECT name FROM sqlite_master
+     WHERE type = 'table'
+       AND name NOT LIKE 'sqlite\\_%' ESCAPE '\\'
+       AND name NOT LIKE '\\_prisma%' ESCAPE '\\'
   `
 
   if (tables.length === 0) return
 
-  const quoted = tables.map((t) => `"public"."${t.tablename}"`).join(', ')
+  /*
+   * ── THE AUDIT TRIGGER HAS TO COME OFF, AND GO BACK ON ─────────────────
+   * Under Postgres this was one `TRUNCATE ... CASCADE`, which bypasses row
+   * triggers entirely — a useful asymmetry: rows could not be rewritten in
+   * place, but a test database could still be reset wholesale.
+   *
+   * SQLite has no TRUNCATE. `DELETE FROM audit_log` fires
+   * `trg_audit_log_immutable_del`, which correctly refuses. So the trigger is
+   * dropped for the duration and recreated from ITS OWN STORED DEFINITION —
+   * read back out of `sqlite_master` rather than repeated here, so it cannot
+   * drift from the migration that created it.
+   *
+   * The `finally` is not decoration. These statements autocommit, so a failure
+   * midway would leave the audit log permanently mutable and every later run
+   * would pass a test that proves nothing.
+   */
+  const [auditTrigger] = await db.$queryRaw<{ sql: string }[]>`
+    SELECT sql FROM sqlite_master WHERE type = 'trigger' AND name = 'trg_audit_log_immutable_del'
+  `
 
-  // The audit-log trigger blocks DELETE but not TRUNCATE, which is the correct
-  // asymmetry: rows cannot be rewritten in place, but a test database can be
-  // reset wholesale. Production never runs this path.
-  await db.$executeRawUnsafe(`TRUNCATE TABLE ${quoted} RESTART IDENTITY CASCADE`)
+  await db.$executeRawUnsafe('DROP TRIGGER IF EXISTS trg_audit_log_immutable_del')
+
+  try {
+    // Foreign keys off rather than a hand-maintained delete order. The order
+    // would silently rot as tables are added, and the failure mode is a
+    // confusing constraint error in an unrelated test.
+    await db.$executeRawUnsafe('PRAGMA foreign_keys = OFF')
+
+    for (const table of tables) {
+      await db.$executeRawUnsafe(`DELETE FROM "${table.name}"`)
+    }
+  } finally {
+    await db.$executeRawUnsafe('PRAGMA foreign_keys = ON')
+    if (auditTrigger !== undefined) await db.$executeRawUnsafe(auditTrigger.sql)
+  }
 }
 
 export async function createBaseFixtures(db: PrismaClient): Promise<BaseFixtures> {

@@ -17,8 +17,9 @@ const TEST_ENV: Record<string, string> = {
   NEXT_PUBLIC_SITE_URL: 'https://test.example.com',
   NEXT_PUBLIC_ENABLE_ANALYTICS: 'false',
 
-  DATABASE_URL: 'postgresql://test:test@localhost:5432/test',
-  DIRECT_DATABASE_URL: 'postgresql://test:test@localhost:5432/test',
+  // Never opened by the unit suite — nothing in it reaches a database. The
+  // value exists only because `env.ts` validates at module load.
+  DATABASE_URL: 'file:../data/unit-test-placeholder.db',
 
   // Long enough to satisfy the schema's minimum-length checks, and prefixed so
   // they can never be mistaken for a real secret in a log or a screenshot.

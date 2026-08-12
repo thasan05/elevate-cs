@@ -43,3 +43,19 @@ pnpm-debug.log*
 # Local tooling
 .vercel
 .turbo
+
+# --- The database ------------------------------------------------------------
+# One SQLite file holding every project, enquiry and account.
+#
+# NOT committed, for two reasons. It carries personal data — enquirers' names,
+# addresses and messages — and it carries password hashes; a git history is
+# copied to every machine that clones the repository and cannot be edited
+# afterwards. It is also binary, so every content edit would land as an
+# unreviewable diff of the whole file.
+#
+# BACK IT UP SEPARATELY. Nothing in git will bring it back.
+# See docs/runbooks/restore-from-backup.md.
+/data/*.db
+/data/*.db-journal
+/data/*.db-wal
+/data/*.db-shm

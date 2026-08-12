@@ -30,42 +30,38 @@ let fixtures: BaseFixtures
  * Temporarily removes a write-side guard so the read path can be tested with
  * the first layer of defence removed.
  *
- * ── WHY THE `finally` IS THE IMPORTANT PART ──────────────────────────────
- * `DISABLE TRIGGER` and `DROP CONSTRAINT` are not transactional here — each
- * statement autocommits, so the guard is gone database-wide, not just for this
- * connection. An assertion failure between disable and restore therefore leaves
- * the database permanently ungoverned, and the NEXT run's governance suite
- * fails somewhere unrelated. That is exactly what happened while writing this:
- * a typing error in the UPDATE aborted the test mid-window, and the following
- * full run reported a spurious failure in `governance > 5`.
+ * Every governance rule is a trigger now, so one helper covers what used to
+ * need two — a `DISABLE TRIGGER` variant and a `DROP CONSTRAINT` variant.
  *
- * A test that can silently disarm the thing every other test relies on must
- * re-arm it on every path out.
+ * ── THE DEFINITION IS READ BACK, NOT RETYPED ─────────────────────────────
+ * The trigger's own SQL is fetched from `sqlite_master` before dropping it and
+ * replayed afterwards. Spelling it out here instead would create a second copy
+ * of a governance rule living in a test file, free to drift from the migration
+ * — and the drift would show up as the suite passing while the real rule had
+ * quietly changed.
+ *
+ * ── WHY THE `finally` IS THE IMPORTANT PART ──────────────────────────────
+ * `DROP TRIGGER` is not transactional here: the statement autocommits, so the
+ * guard is gone database-wide, not just for this connection. An assertion
+ * failure between drop and restore would leave the database permanently
+ * ungoverned, and the NEXT run's governance suite would fail somewhere
+ * unrelated. That is not hypothetical — it happened while writing this, and
+ * cost half an hour chasing a spurious failure in `governance > 5`.
  */
 async function withoutTrigger(name: string, body: () => Promise<void>): Promise<void> {
-  await db.$executeRawUnsafe(`ALTER TABLE projects DISABLE TRIGGER ${name}`)
-  try {
-    await body()
-  } finally {
-    await db.$executeRawUnsafe(`ALTER TABLE projects ENABLE TRIGGER ${name}`)
-  }
-}
+  const [trigger] = await db.$queryRawUnsafe<{ sql: string }[]>(
+    `SELECT sql FROM sqlite_master WHERE type = 'trigger' AND name = '${name}'`,
+  )
 
-async function withoutConstraint(
-  name: string,
-  definition: string,
-  body: () => Promise<void>,
-): Promise<void> {
-  await db.$executeRawUnsafe(`ALTER TABLE projects DROP CONSTRAINT ${name}`)
+  if (trigger === undefined) {
+    throw new Error(`Trigger ${name} does not exist — the rule it guards may have been removed.`)
+  }
+
+  await db.$executeRawUnsafe(`DROP TRIGGER ${name}`)
   try {
     await body()
   } finally {
-    // NOT VALID: the row this test just created deliberately violates the
-    // constraint, so validating existing rows would fail the restore. New
-    // writes are still checked, which is what the other suites depend on.
-    await db.$executeRawUnsafe(
-      `ALTER TABLE projects ADD CONSTRAINT ${name} ${definition} NOT VALID`,
-    )
+    await db.$executeRawUnsafe(trigger.sql)
   }
 }
 
@@ -125,16 +121,12 @@ describe('public read path', () => {
     // constraint is disabled for exactly this statement to produce the state,
     // then re-enabled. Defence in depth is only proven by testing the second
     // layer with the first removed.
-    await withoutConstraint(
-      'project_requires_text_permission',
-      "CHECK (status <> 'PUBLISHED' OR \"textPermission\" = 'GRANTED')",
-      async () => {
-        await db.project.update({
-          where: { id: fixtures.commercialProject.id },
-          data: { textPermission: 'RESTRICTED' },
-        })
-      },
-    )
+    await withoutTrigger('project_requires_text_permission_upd', async () => {
+      await db.project.update({
+        where: { id: fixtures.commercialProject.id },
+        data: { textPermission: 'RESTRICTED' },
+      })
+    })
 
     expect(await listProjects(PUBLIC_SCOPE)).toHaveLength(0)
     // Asserted on the stable `code`, not on prose. The internal message and the
@@ -220,7 +212,11 @@ describe('imagery permission stripping', () => {
            SET status = 'PUBLISHED',
                "textPermission" = 'GRANTED',
                "imageryPermission" = 'GRANTED',
-               "publishedAt" = now()
+               -- Bound as a JS Date, never SQLite's CURRENT_TIMESTAMP. That
+               -- writes text, while Prisma stores DateTime as integer
+               -- milliseconds — so the row is written successfully and then
+               -- reads back as unparseable, and the project simply vanishes.
+               "publishedAt" = ${new Date()}
          WHERE id = ${fixtures.defenceProject.id}
       `
     })

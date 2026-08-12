@@ -278,7 +278,7 @@ export default async function LandingPage() {
                 */}
                 <span
                   className="timeline-bar"
-                  style={{ '--duration': role.durationMonths ?? 12 } as React.CSSProperties}
+                  style={{ '--duration': role.durationMonths } as React.CSSProperties}
                   aria-hidden="true"
                 />
                 <span className="data timeline-years">

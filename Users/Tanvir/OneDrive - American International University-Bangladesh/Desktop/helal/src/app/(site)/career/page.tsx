@@ -90,7 +90,7 @@ export default async function CareerPage() {
                 */}
                 <span
                   className="timeline-spine"
-                  style={{ '--months': role.durationMonths ?? 12 } as React.CSSProperties}
+                  style={{ '--months': role.durationMonths } as React.CSSProperties}
                   aria-hidden="true"
                 />
 

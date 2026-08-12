@@ -36,10 +36,8 @@ generator client {
 }
 
 datasource db {
-  provider   = "postgresql"
+  provider   = "sqlite"
   url        = env("DATABASE_URL")
-  directUrl  = env("DIRECT_DATABASE_URL")
-  extensions = [pg_trgm, citext, pgcrypto]
 }
 
 // =============================================================================
@@ -187,7 +185,7 @@ enum JobStatus {
 
 model User {
   id            String    @id @default(uuid(7))
-  email         String    @unique @db.Citext
+  email         String    @unique
   emailVerified DateTime?
   name          String
   passwordHash  String // argon2id
@@ -198,7 +196,13 @@ model User {
   // once in order to enrol.
   totpSecret        String?
   totpEnabledAt     DateTime?
-  recoveryCodeHashes String[] @default([])
+  /// JSON array of hashes, not a scalar list.
+  ///
+  /// SQLite has no array type and Prisma will not emulate one. Stored as a
+  /// JSON string and parsed at the two places that touch it — see
+  /// `recoveryCodes.ts`. The alternative, a child table for ten short-lived
+  /// strings, buys nothing and costs a join on every sign-in.
+  recoveryCodeHashes String @default("[]")
 
   /// When the user confirmed they had saved their recovery codes.
   ///
@@ -382,7 +386,7 @@ model Media {
 
 model Sector {
   id          String    @id @default(uuid(7))
-  slug        String    @unique @db.Citext
+  slug        String    @unique
   name        String
   description String?
   sortRank    String
@@ -397,7 +401,7 @@ model Sector {
 
 model District {
   id       String @id @default(uuid(7))
-  slug     String @unique @db.Citext
+  slug     String @unique
   name     String
   division String
 
@@ -420,7 +424,7 @@ model District {
 /// both, and splitting them would duplicate rows and diverge over time.
 model Organisation {
   id        String  @id @default(uuid(7))
-  slug      String  @unique @db.Citext
+  slug      String  @unique
   name      String
   shortName String?
   orgType   OrgType @default(CLIENT)
@@ -462,7 +466,7 @@ model Project {
   /// Editable while DRAFT, frozen after first publish. Changing it writes a
   /// 301 into `redirects` in the same transaction — otherwise every external
   /// link, PDF citation and committee email 404s silently.
-  slug   String @db.Citext
+  slug   String
   locale String @default("en")
 
   name           String
@@ -671,7 +675,7 @@ model RoleAchievement {
 
 model Capability {
   id         String @id @default(uuid(7))
-  slug       String @db.Citext
+  slug       String
   locale     String @default("en")
   name       String
   methodBody Json?
@@ -744,7 +748,7 @@ model Credential {
 
 model Article {
   id       String @id @default(uuid(7))
-  slug     String @db.Citext
+  slug     String
   locale   String @default("en")
   title    String
   standfirst String?
@@ -774,7 +778,7 @@ model Article {
 
 model Tag {
   id       String       @id @default(uuid(7))
-  slug     String       @unique @db.Citext
+  slug     String       @unique
   name     String
   articles ArticleTag[]
 
@@ -798,7 +802,7 @@ model ArticleTag {
 /// guard against a copyright problem entered by a well-meaning editor.
 model PressItem {
   id          String        @id @default(uuid(7))
-  slug        String        @unique @db.Citext
+  slug        String        @unique
   title       String
   outletName  String
   outletOrgId String?
@@ -824,7 +828,7 @@ model PressItem {
 
 model Award {
   id          String    @id @default(uuid(7))
-  slug        String    @unique @db.Citext
+  slug        String    @unique
   title       String
   awardedBy   String
   awardedOn   DateTime?
@@ -975,7 +979,7 @@ model Setting {
 
 model Download {
   id          String  @id @default(uuid(7))
-  slug        String  @unique @db.Citext
+  slug        String  @unique
   title       String
   mediaId     String?
   version     Int     @default(1)
@@ -994,7 +998,7 @@ model Download {
 /// Reserved. Double opt-in only — an unconfirmed address is never mailed.
 model NewsletterSubscriber {
   id                String    @id @default(uuid(7))
-  email             String    @unique @db.Citext
+  email             String    @unique
   confirmedAt       DateTime?
   unsubscribedAt    DateTime?
   unsubscribeToken  String    @unique

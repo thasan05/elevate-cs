@@ -2,84 +2,73 @@
  * Provisions the account the end-to-end suite signs in with.
  *
  * Run by tests/e2e/global-setup.ts through `tsx --conditions=react-server`,
- * NOT imported by a spec. The condition matters: `owner.service.ts` and
- * everything it reaches are marked `server-only`, whose default export throws
- * outside a React Server Component build. Spawning a process with the right
- * resolution condition is what lets the tests use the REAL creation path
- * rather than a second copy of the argon2 parameters — a copy would drift, and
- * the drift would be invisible until sign-in stopped working in production.
+ * NOT imported by a spec. The condition matters: `password.ts` is marked
+ * `server-only`, whose default export throws outside a React Server Component
+ * build. Spawning a process with the right resolution condition is what lets
+ * this use the REAL argon2 parameters rather than a second copy of them — a
+ * copy would drift, and the drift would be invisible until sign-in stopped
+ * working in production.
  *
  * ── NON-DESTRUCTIVE, DELIBERATELY ────────────────────────────────────────
- * This truncates nothing. It runs against whatever database the application
- * server is using, including a development one, because the e2e suite tests
- * the app as deployed and the a11y suite in the same Playwright run needs the
- * real content to be present.
+ * This truncates nothing and touches no account but its own. It runs against
+ * whatever database the application server is using, including a development
+ * one, because the e2e suite tests the app as deployed and the a11y suite in
+ * the same Playwright run needs the real content to be present.
  *
- * What it does is idempotent: create the Owner if absent, clear its
- * second-factor state so the enrolment journey can run again, and make sure
- * one enquiry exists to open.
+ * In particular it does not create, modify or notice an OWNER. That role is
+ * limited to one account and belongs to a real person; competing for it made
+ * every test run fail as soon as somebody created theirs. See credentials.ts.
  */
 import { PrismaClient } from '@prisma/client'
 
-import { createOwnerAccount } from '../../src/server/services/owner.service'
+import { hashPassword } from '../../src/server/auth/password'
 
-import {
-  E2E_ENQUIRY_EMAIL,
-  E2E_ENQUIRY_ORGANISATION,
-  E2E_OWNER_EMAIL,
-  E2E_OWNER_PASSWORD,
-} from './credentials'
+import { E2E_ENQUIRY_EMAIL, E2E_ENQUIRY_ORGANISATION, E2E_USER_EMAIL, E2E_USER_PASSWORD } from './credentials'
 
 const db = new PrismaClient()
 
 async function main(): Promise<void> {
-  const existing = await db.user.findUnique({
-    where: { email: E2E_OWNER_EMAIL },
-    select: { id: true },
-  })
+  const passwordHash = await hashPassword(E2E_USER_PASSWORD)
 
-  if (existing === null) {
-    // Any OTHER Owner blocks this one — the single-Owner rule is real. In a
-    // development database that is usually an account created by hand, and
-    // taking it over silently would be rude and confusing. Say so instead.
-    const otherOwner = await db.user.findFirst({
-      where: { role: 'OWNER', deletedAt: null },
-      select: { email: true },
-    })
-
-    if (otherOwner !== null) {
-      throw new Error(
-        `Cannot provision the e2e Owner: ${otherOwner.email} already holds the role.\n` +
-          'Point the suite at a database without one, or delete that account.',
-      )
-    }
-
-    const result = await createOwnerAccount(db, {
-      name: 'End-to-end Owner',
-      email: E2E_OWNER_EMAIL,
-      password: E2E_OWNER_PASSWORD,
-    })
-
-    if (!result.ok) throw new Error(`Could not provision the e2e Owner: ${result.reason}`)
-  }
-
-  // Enrolment is reset every run, so the journey under test — sign in, enrol,
-  // see the recovery codes — starts from the same place each time. Sessions go
-  // with it: a live session would skip the sign-in step entirely and the test
-  // would pass without exercising the thing it exists to exercise.
-  await db.user.update({
-    where: { email: E2E_OWNER_EMAIL },
-    data: {
+  /*
+   * Created or reset, in one statement, with the second factor cleared.
+   *
+   * The reset is the point: the journey under test is sign in → enrol → see
+   * the recovery codes, and it has to start from the same place every run.
+   * An account left enrolled would skip straight past the three defects this
+   * suite exists to catch, and pass without exercising any of them.
+   */
+  const user = await db.user.upsert({
+    where: { email: E2E_USER_EMAIL },
+    create: {
+      name: 'End-to-end Editor',
+      email: E2E_USER_EMAIL,
+      passwordHash,
+      role: 'EDITOR',
+      isActive: true,
+      emailVerified: new Date(),
+    },
+    update: {
+      passwordHash,
+      role: 'EDITOR',
+      isActive: true,
+      deletedAt: null,
       totpSecret: null,
       totpEnabledAt: null,
       totpLastStep: null,
-      recoveryCodeHashes: [],
+      recoveryCodeHashes: '[]',
+      recoveryCodesAcknowledgedAt: null,
+      // A lockout left by a previous run's failed attempts would fail the next
+      // run for a reason that has nothing to do with the code under test.
       failedLoginCount: 0,
       lockedUntil: null,
     },
+    select: { id: true, email: true },
   })
 
-  await db.session.deleteMany({ where: { user: { email: E2E_OWNER_EMAIL } } })
+  // A live session would skip the sign-in step entirely, and the suite would
+  // pass without exercising the thing it was written for.
+  await db.session.deleteMany({ where: { userId: user.id } })
 
   /*
    * The suite's own enquiry, identified by its address rather than by "is the
@@ -114,7 +103,7 @@ async function main(): Promise<void> {
     },
   })
 
-  console.log(`e2e owner ready: ${E2E_OWNER_EMAIL}`)
+  console.log(`e2e editor ready: ${user.email}`)
 }
 
 main()

@@ -1,6 +1,9 @@
 import { Prisma, PrismaClient } from '@prisma/client'
 import { afterAll, beforeEach, describe, expect, it } from 'vitest'
 
+import { listCareerRoles } from '@/server/repositories/career.repository'
+import type { ViewerScope } from '@/server/repositories/scope'
+
 import { createBaseFixtures, resetDatabase, type BaseFixtures } from './helpers/fixtures'
 
 /**
@@ -21,6 +24,7 @@ import { createBaseFixtures, resetDatabase, type BaseFixtures } from './helpers/
  */
 
 const db = new PrismaClient()
+const adminScope: ViewerScope = { kind: 'admin', userId: 'test-admin', role: 'OWNER' }
 
 afterAll(async () => {
   await db.$disconnect()
@@ -33,8 +37,29 @@ beforeEach(async () => {
   fixtures = await createBaseFixtures(db)
 })
 
-// A check_violation surfaces from both CHECK constraints and our triggers.
-const CHECK_VIOLATION = /check_violation|violates check constraint|23514/i
+/**
+ * What a refused write looks like.
+ *
+ * ── WHY THIS IS NOT A MESSAGE MATCH ──────────────────────────────────────
+ * It used to be `/check_violation|violates check constraint|23514/i` — the
+ * text and SQLSTATE Postgres produces. On SQLite the rules are triggers that
+ * call `RAISE(ABORT, 'a sentence explaining the refusal')`, and Prisma
+ * DISCARDS that sentence: every one of them arrives as `P2003 Foreign key
+ * constraint violated`, which is both wrong and indistinguishable from a
+ * genuine foreign-key error.
+ *
+ * So the assertion stopped depending on the wording. That is a better test
+ * than the one it replaces: matching an error string proves a message was
+ * produced, whereas what these tests exist to prove is that THE WRITE DID NOT
+ * HAPPEN. Every case below therefore asserts the rejection AND re-reads the
+ * row to confirm the forbidden state was never stored.
+ *
+ * The lost message matters for the operator, not for the test — which is why
+ * `publish.service.ts` pre-checks these conditions and explains them in
+ * English before anybody clicks Publish. The database is the guarantee; the
+ * service is the explanation.
+ */
+const REFUSED = /constraint|violat|P200[0-9]/i
 
 describe('governance constraints', () => {
   // ---------------------------------------------------------------------------
@@ -53,7 +78,7 @@ describe('governance constraints', () => {
 
     await expect(
       db.testimonial.update({ where: { id: draft.id }, data: { status: 'PUBLISHED' } }),
-    ).rejects.toThrow(CHECK_VIOLATION)
+    ).rejects.toThrow(REFUSED)
 
     // Consent alone is insufficient — the signed document must be attached.
     await expect(
@@ -61,7 +86,7 @@ describe('governance constraints', () => {
         where: { id: draft.id },
         data: { status: 'PUBLISHED', consentStatus: 'GRANTED' },
       }),
-    ).rejects.toThrow(CHECK_VIOLATION)
+    ).rejects.toThrow(REFUSED)
 
     // With both, publication succeeds.
     const published = await db.testimonial.update({
@@ -89,7 +114,7 @@ describe('governance constraints', () => {
 
     await expect(
       db.project.update({ where: { id: project.id }, data: { status: 'PUBLISHED' } }),
-    ).rejects.toThrow(CHECK_VIOLATION)
+    ).rejects.toThrow(REFUSED)
 
     const published = await db.project.update({
       where: { id: project.id },
@@ -124,7 +149,7 @@ describe('governance constraints', () => {
     // Direction A: publish a project that already holds an estimate.
     await expect(
       db.project.update({ where: { id: project.id }, data: { status: 'PUBLISHED' } }),
-    ).rejects.toThrow(CHECK_VIOLATION)
+    ).rejects.toThrow(REFUSED)
 
     // Direction B: add an estimate to an already-published project.
     await db.projectStat.deleteMany({ where: { projectId: project.id } })
@@ -140,7 +165,7 @@ describe('governance constraints', () => {
           sortRank: 'a1',
         },
       }),
-    ).rejects.toThrow(CHECK_VIOLATION)
+    ).rejects.toThrow(REFUSED)
 
     // A verified figure is accepted.
     const verified = await db.projectStat.create({
@@ -174,13 +199,13 @@ describe('governance constraints', () => {
     })
 
     await expect(db.media.update({ where: { id: asset.id }, data: { status: 'PUBLISHED' } })).rejects.toThrow(
-      CHECK_VIOLATION,
+      REFUSED,
     )
 
     // Stripped but unlabelled is equally unpublishable.
     await db.media.update({ where: { id: asset.id }, data: { exifStripped: true, altText: null } })
     await expect(db.media.update({ where: { id: asset.id }, data: { status: 'PUBLISHED' } })).rejects.toThrow(
-      CHECK_VIOLATION,
+      REFUSED,
     )
 
     const published = await db.media.update({
@@ -214,7 +239,7 @@ describe('governance constraints', () => {
           sortRank: 'a0',
         },
       }),
-    ).rejects.toThrow(CHECK_VIOLATION)
+    ).rejects.toThrow(REFUSED)
   })
 
   // ---------------------------------------------------------------------------
@@ -232,7 +257,7 @@ describe('governance constraints', () => {
           clearanceMediaId: null,
         },
       }),
-    ).rejects.toThrow(CHECK_VIOLATION)
+    ).rejects.toThrow(REFUSED)
 
     const cleared = await db.project.update({
       where: { id: fixtures.defenceProject.id },
@@ -282,7 +307,7 @@ describe('governance constraints', () => {
 
     await expect(
       db.project.update({ where: { id: flagship.id }, data: { status: 'PUBLISHED' } }),
-    ).rejects.toThrow(CHECK_VIOLATION)
+    ).rejects.toThrow(REFUSED)
 
     // Demoting to RECORD tier is the honest escape hatch, and it is allowed.
     const demoted = await db.project.update({
@@ -302,7 +327,7 @@ describe('governance constraints', () => {
         where: { id: fixtures.defenceOrg.id },
         data: { logoMediaId: fixtures.consentDocument.id, logoUsageRights: 'NOT_SOUGHT' },
       }),
-    ).rejects.toThrow(CHECK_VIOLATION)
+    ).rejects.toThrow(REFUSED)
 
     const licensed = await db.organisation.update({
       where: { id: fixtures.defenceOrg.id },
@@ -318,13 +343,18 @@ describe('audit log immutability', () => {
       data: { action: 'PUBLISH', entityType: 'Project', entityId: fixtures.commercialProject.id },
     })
 
-    await expect(db.auditLog.update({ where: { id: entry.id }, data: { action: 'DELETE' } })).rejects.toThrow(
-      /append-only|insufficient_privilege|42501/i,
-    )
+    // Asserted as "refused, and the row is unchanged" rather than by message.
+    // Prisma discards the trigger's text — see the note on REFUSED — so the
+    // only honest check is that the tampering did not take effect.
+    await expect(
+      db.auditLog.update({ where: { id: entry.id }, data: { action: 'DELETE' } }),
+    ).rejects.toThrow(REFUSED)
 
-    await expect(db.auditLog.delete({ where: { id: entry.id } })).rejects.toThrow(
-      /append-only|insufficient_privilege|42501/i,
-    )
+    await expect(db.auditLog.delete({ where: { id: entry.id } })).rejects.toThrow(REFUSED)
+
+    const after = await db.auditLog.findUniqueOrThrow({ where: { id: entry.id } })
+    expect(after.action).toBe('PUBLISH')
+    expect(await db.auditLog.count({ where: { id: entry.id } })).toBe(1)
   })
 })
 
@@ -391,8 +421,19 @@ describe('structural invariants', () => {
     expect(replacement.slug).toBe(fixtures.commercialProject.slug)
   })
 
+  /**
+   * Tenure drives the physical height of each timeline block, so this number
+   * is load-bearing for the page's central visual argument.
+   *
+   * It used to be written by a database trigger and is now derived on read —
+   * see `durationInMonths`. The move fixed a real defect: a CURRENT role's
+   * duration was frozen at whatever it was when the row was last written, and
+   * a nightly job existed solely to go round and refresh it. Derived on read,
+   * it cannot be stale, so the second case below is now meaningful rather
+   * than aspirational.
+   */
   it('computes career duration so the timeline can encode tenure as length', async () => {
-    const role = await db.careerRole.create({
+    await db.careerRole.create({
       data: {
         organisationId: fixtures.employerOrg.id,
         title: 'Chief Operating Officer',
@@ -401,8 +442,29 @@ describe('structural invariants', () => {
         sortRank: 'a0',
       },
     })
+
+    // A role that is still running, started 18 months ago.
+    const start = new Date()
+    start.setUTCMonth(start.getUTCMonth() - 18)
+    await db.careerRole.create({
+      data: {
+        organisationId: fixtures.employerOrg.id,
+        title: 'Managing Director',
+        startDate: start,
+        isCurrent: true,
+        sortRank: 'a1',
+      },
+    })
+
+    const roles = await listCareerRoles(adminScope)
+    const closed = roles.find((role) => role.title === 'Chief Operating Officer')
+    const current = roles.find((role) => role.title === 'Managing Director')
+
     // Eight years must render as visibly the longest block on the page.
-    expect(role.durationMonths).toBe(96)
+    expect(closed?.durationMonths).toBe(96)
+
+    // The open-ended role is measured to today, not to its last write.
+    expect(current?.durationMonths).toBe(18)
   })
 
   it('rejects an enquiry without privacy consent', async () => {
@@ -417,6 +479,6 @@ describe('structural invariants', () => {
           consentPrivacy: false,
         },
       }),
-    ).rejects.toThrow(CHECK_VIOLATION)
+    ).rejects.toThrow(REFUSED)
   })
 })

@@ -32,11 +32,23 @@ const secret = (minLength = 32) =>
       message: 'looks like an unreplaced placeholder from .env.example',
     })
 
-const postgresUrl = z
+/**
+ * A SQLite database location.
+ *
+ * Not `z.string().url()` — `file:../data/site.db` is a valid Prisma datasource
+ * but not a URL the WHATWG parser accepts, and validating it as one rejected
+ * every legitimate value.
+ *
+ * The `file:` prefix is required rather than optional. A bare path silently
+ * becomes a relative file wherever the process happens to start, which on a
+ * scheduled task or a service is rarely where anyone expects — and the failure
+ * is an empty database rather than an error.
+ */
+const sqliteUrl = z
   .string()
-  .url()
-  .refine((v) => v.startsWith('postgres://') || v.startsWith('postgresql://'), {
-    message: 'must be a postgres:// or postgresql:// connection string',
+  .min(1)
+  .refine((v) => v.startsWith('file:'), {
+    message: 'must be a file: path, for example file:../data/site.db',
   })
 
 /**
@@ -70,11 +82,14 @@ const serverSchema = z.object({
   NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
 
   /* Database ------------------------------------------------------------- */
-  // Pooled connection — used by the application at runtime.
-  DATABASE_URL: postgresUrl,
-  // Direct connection — required by Prisma Migrate, which cannot run through
-  // a transaction pooler.
-  DIRECT_DATABASE_URL: postgresUrl,
+  //
+  // One file, relative to the `prisma/` directory — that is where Prisma
+  // resolves a `file:` datasource from, not from the project root.
+  //
+  // There is no second connection string. `DIRECT_DATABASE_URL` existed
+  // because Prisma Migrate cannot run through a transaction pooler; with no
+  // server there is no pooler, and nothing to work around.
+  DATABASE_URL: sqliteUrl,
 
   /* Authentication -------------------------------------------------------- */
   AUTH_SECRET: secret(32),

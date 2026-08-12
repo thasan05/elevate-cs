@@ -2,6 +2,7 @@ import { PrismaClient } from '@prisma/client'
 import { afterAll, beforeEach, describe, expect, it } from 'vitest'
 
 import { verifyPassword } from '@/server/auth/password'
+import { decodeRecoveryCodeHashes } from '@/server/auth/recovery-codes'
 import { createOwnerAccount } from '@/server/services/owner.service'
 
 import { resetDatabase } from './helpers/fixtures'
@@ -49,9 +50,10 @@ describe('owner bootstrap', () => {
 
     const user = await db.user.findUniqueOrThrow({ where: { id: result.id } })
 
-    // Normalised on the way in. `citext` makes the column case-insensitive for
-    // lookup, but a stored mixed-case address still shows up mixed-case in
-    // every email the system sends.
+    // Normalised on the way in, and that now carries the whole weight.
+    // Postgres held this column as `citext`, so lookups were case-insensitive
+    // whatever was stored. SQLite has no such type, so an address stored with
+    // capitals would simply never be found again at sign-in.
     expect(user.email).toBe('owner@example.com')
     expect(user.role).toBe('OWNER')
     expect(user.isActive).toBe(true)
@@ -67,7 +69,8 @@ describe('owner bootstrap', () => {
     // somewhere it had to be displayed, and that is a finding, not a feature.
     expect(user.totpSecret).toBeNull()
     expect(user.totpEnabledAt).toBeNull()
-    expect(user.recoveryCodeHashes).toHaveLength(0)
+    // A JSON string now, not an array — SQLite has no array type.
+    expect(decodeRecoveryCodeHashes(user.recoveryCodeHashes)).toHaveLength(0)
 
     const audit = await db.auditLog.findFirst({
       where: { entityType: 'user', entityId: result.id },
@@ -159,9 +162,10 @@ describe('owner bootstrap', () => {
 
     const result = await createOwnerAccount(db, {
       name: 'Abu Helal Rashid Reza',
-      // Different case on purpose: `citext` means this collides, and a check
-      // written with a case-sensitive comparison would let it through to a
-      // unique-violation stack trace instead of a sentence.
+      // Different case on purpose. With `citext` gone this collides only
+      // because the service lowercases before looking up — the property moved
+      // from the database to the code, so this test is now the thing holding
+      // it, not a belt beside a brace.
       email: 'EDITOR@example.com',
       password: STRONG,
     })

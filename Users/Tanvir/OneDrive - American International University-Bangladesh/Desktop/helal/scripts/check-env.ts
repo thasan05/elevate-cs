@@ -33,10 +33,13 @@ function main(): void {
       }
     }
 
-    if (env.DATABASE_URL === env.DIRECT_DATABASE_URL) {
+    // The pooled-vs-direct connection warning that stood here is gone with
+    // Postgres. What replaces it is the mistake SQLite actually invites:
+    // a database file living somewhere that does not survive a deployment.
+    if (env.DATABASE_URL.includes('/tmp/') || env.DATABASE_URL.includes(':memory:')) {
       warnings.push(
-        'DATABASE_URL and DIRECT_DATABASE_URL are identical. The runtime URL should be pooled ' +
-          '(pgbouncer=true); migrations need the direct one. Correct for a local database, wrong in production.',
+        'DATABASE_URL points at temporary storage. Every enquiry and every content edit ' +
+          'will be lost when the process restarts.',
       )
     }
 

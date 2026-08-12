@@ -2,59 +2,92 @@
  * Restore verification.
  *
  * Referenced by docs/runbooks/restore-from-backup.md. Run against a restored
- * branch BEFORE promoting it.
+ * copy BEFORE pointing the application at it.
  *
  * ══════════════════════════════════════════════════════════════════════════
  * THE FAILURE THIS EXISTS TO CATCH
  *
- * A restore that silently lost the governance constraints is worse than the
- * incident that caused it. The data looks right, the row counts look right,
- * the site comes back up — and the database will now happily publish an
- * unconsented testimonial or an uncleared defence project, because
- * `pg_restore --data-only`, a partial restore, or a hand-rolled dump/reload
- * brings the rows without the CHECK constraints and triggers.
+ * A restore that silently lost the governance rules is worse than the incident
+ * that caused it. The data looks right, the row counts look right, the site
+ * comes back up — and the database will now happily publish an unconsented
+ * testimonial or an uncleared defence project.
+ *
+ * With a single file that is less likely than it was under Postgres, because a
+ * file copy takes the triggers with it. It is not impossible: a database
+ * rebuilt by replaying migrations against exported rows, or reconstructed by a
+ * tool that copies tables and indexes but not triggers, arrives looking
+ * complete and enforcing nothing.
  *
  * Nobody would notice until it mattered.
  * ══════════════════════════════════════════════════════════════════════════
  *
- * Usage:  DATABASE_URL=<restored> pnpm exec tsx scripts/verify-restore.ts
+ * Usage:  DATABASE_URL=file:../data/restored.db pnpm exec tsx scripts/verify-restore.ts
  */
 import { PrismaClient } from '@prisma/client'
 
 const db = new PrismaClient()
 
-const REQUIRED_CONSTRAINTS = [
-  'testimonial_requires_written_consent',
-  'project_requires_text_permission',
-  'flagship_requires_full_narrative',
-  'project_years_ordered',
-  'restricted_imagery_requires_note',
-  'media_publication_preconditions',
-  'portrait_requires_consent',
-  'press_excerpt_length',
-  'enquiry_requires_privacy_consent',
-  'in_progress_credential_has_no_end_year',
-  'redirect_not_circular',
-]
+/**
+ * Every governance rule, by trigger name.
+ *
+ * Listed exhaustively rather than counted, so a missing rule is named. "38 of
+ * 39" tells an operator at 2am nothing useful; "media_publication_preconditions
+ * is missing" tells them exactly what is now unguarded.
+ */
+const REQUIRED_TRIGGERS = [
+  // Row-level rules
+  'testimonial_requires_written_consent_ins',
+  'testimonial_requires_written_consent_upd',
+  'project_requires_text_permission_ins',
+  'project_requires_text_permission_upd',
+  'flagship_requires_full_narrative_ins',
+  'flagship_requires_full_narrative_upd',
+  'project_years_ordered_ins',
+  'project_years_ordered_upd',
+  'restricted_imagery_requires_note_ins',
+  'restricted_imagery_requires_note_upd',
+  'media_publication_preconditions_ins',
+  'media_publication_preconditions_upd',
+  'portrait_requires_consent_ins',
+  'portrait_requires_consent_upd',
+  'press_excerpt_length_ins',
+  'press_excerpt_length_upd',
+  'press_published_requires_source_ins',
+  'press_published_requires_source_upd',
+  'enquiry_requires_privacy_consent_ins',
+  'enquiry_requires_privacy_consent_upd',
+  'in_progress_credential_has_no_end_year_ins',
+  'in_progress_credential_has_no_end_year_upd',
+  'redirect_not_circular_ins',
+  'redirect_not_circular_upd',
+  'redirect_status_code_valid_ins',
+  'redirect_status_code_valid_upd',
 
-const REQUIRED_FUNCTIONS = [
-  'enforce_defence_imagery_clearance',
-  'enforce_no_estimated_stats_on_publish',
-  'enforce_no_estimated_stat_on_published_project',
-  'enforce_exif_stripped_on_attach',
-  'enforce_exif_stripped_on_hero',
-  'enforce_logo_rights',
-  'prevent_audit_mutation',
-  'compute_role_duration',
-  'touch_updated_at',
+  // Cross-table rules
+  'trg_defence_imagery_clearance_ins',
+  'trg_defence_imagery_clearance',
+  'trg_no_estimated_stats_on_publish',
+  'trg_no_estimated_stat_on_published_project_ins',
+  'trg_no_estimated_stat_on_published_project',
+  'trg_exif_stripped_on_project_media_ins',
+  'trg_exif_stripped_on_project_media',
+  'trg_exif_stripped_on_hero_ins',
+  'trg_exif_stripped_on_hero',
+  'trg_logo_rights_ins',
+  'trg_logo_rights',
+
+  // Audit immutability
+  'trg_audit_log_immutable_upd',
+  'trg_audit_log_immutable_del',
 ]
 
 const REQUIRED_INDEXES = [
-  'projects_search_idx',
-  'articles_search_idx',
   'projects_slug_locale_active',
+  'articles_slug_locale_active',
+  'capabilities_slug_locale_active',
   'project_single_as_drawn',
   'project_single_as_built',
+  'project_single_hero',
   'single_owner_account',
 ]
 
@@ -70,41 +103,25 @@ function record(label: string, ok: boolean, detail = ''): void {
   checks.push({ label, ok, detail })
 }
 
-async function verifyConstraints(): Promise<void> {
-  const rows = await db.$queryRaw<{ conname: string }[]>`
-    SELECT conname FROM pg_constraint WHERE contype = 'c'
-  `
-  const present = new Set(rows.map((row) => row.conname))
-  const missing = REQUIRED_CONSTRAINTS.filter((name) => !present.has(name))
-
-  record(
-    `CHECK constraints (${String(REQUIRED_CONSTRAINTS.length - missing.length)}/${String(REQUIRED_CONSTRAINTS.length)})`,
-    missing.length === 0,
-    missing.length === 0 ? '' : `missing: ${missing.join(', ')}`,
+async function verifyTriggers(): Promise<void> {
+  const rows = await db.$queryRawUnsafe<{ name: string }[]>(
+    "SELECT name FROM sqlite_master WHERE type = 'trigger'",
   )
-}
-
-async function verifyTriggerFunctions(): Promise<void> {
-  const rows = await db.$queryRaw<{ proname: string }[]>`
-    SELECT proname FROM pg_proc p
-      JOIN pg_namespace n ON n.oid = p.pronamespace
-     WHERE n.nspname = 'public'
-  `
-  const present = new Set(rows.map((row) => row.proname))
-  const missing = REQUIRED_FUNCTIONS.filter((name) => !present.has(name))
+  const present = new Set(rows.map((row) => row.name))
+  const missing = REQUIRED_TRIGGERS.filter((name) => !present.has(name))
 
   record(
-    `Trigger functions (${String(REQUIRED_FUNCTIONS.length - missing.length)}/${String(REQUIRED_FUNCTIONS.length)})`,
+    `Governance rules (${String(REQUIRED_TRIGGERS.length - missing.length)}/${String(REQUIRED_TRIGGERS.length)})`,
     missing.length === 0,
     missing.length === 0 ? '' : `missing: ${missing.join(', ')}`,
   )
 }
 
 async function verifyIndexes(): Promise<void> {
-  const rows = await db.$queryRaw<{ indexname: string }[]>`
-    SELECT indexname FROM pg_indexes WHERE schemaname = 'public'
-  `
-  const present = new Set(rows.map((row) => row.indexname))
+  const rows = await db.$queryRawUnsafe<{ name: string }[]>(
+    "SELECT name FROM sqlite_master WHERE type = 'index'",
+  )
+  const present = new Set(rows.map((row) => row.name))
   const missing = REQUIRED_INDEXES.filter((name) => !present.has(name))
 
   record(
@@ -115,23 +132,28 @@ async function verifyIndexes(): Promise<void> {
 }
 
 /**
- * Proves a constraint actually fires, rather than merely existing.
+ * Proves a rule actually fires, rather than merely being listed.
  *
- * A constraint can be present but `NOT VALID`, in which case it exists in the
- * catalogue and enforces nothing on existing rows. Attempting a violation is
- * the only honest check.
+ * A trigger can exist and reference a column that a partial restore left
+ * behind, or be attached to a table that was rebuilt underneath it. Attempting
+ * a real violation is the only honest check.
  */
-async function verifyConstraintsBite(): Promise<void> {
+async function verifyRulesBite(): Promise<void> {
   try {
-    await db.$executeRaw`
-      INSERT INTO testimonials (id, "authorName", quote, "consentStatus", status, "sortRank", "createdAt", "updatedAt")
-      VALUES (gen_random_uuid(), 'Restore probe', 'probe', 'NONE', 'PUBLISHED', 'zzz', now(), now())
-    `
+    await db.testimonial.create({
+      data: {
+        authorName: 'Restore probe',
+        quote: 'probe',
+        consentStatus: 'NONE',
+        status: 'PUBLISHED',
+        sortRank: 'zzz',
+      },
+    })
     // Reaching here means the write succeeded, which it must not.
-    await db.$executeRaw`DELETE FROM testimonials WHERE "authorName" = 'Restore probe'`
-    record('Consent constraint enforces', false, 'an unconsented testimonial was accepted as PUBLISHED')
+    await db.testimonial.deleteMany({ where: { authorName: 'Restore probe' } })
+    record('Consent rule enforces', false, 'an unconsented testimonial was accepted as PUBLISHED')
   } catch {
-    record('Consent constraint enforces', true, 'rejected an unconsented publish, as expected')
+    record('Consent rule enforces', true, 'rejected an unconsented publish, as expected')
   }
 }
 
@@ -167,13 +189,27 @@ async function verifyRowCounts(): Promise<void> {
   )
 }
 
+/**
+ * Corruption check.
+ *
+ * New with SQLite and worth having: a file copied while it was being written
+ * to, or one recovered from a failing disk, can be structurally damaged in
+ * ways that only surface later on an unrelated query. `integrity_check` reads
+ * the whole file and says so now.
+ */
+async function verifyIntegrity(): Promise<void> {
+  const rows = await db.$queryRawUnsafe<{ integrity_check: string }[]>('PRAGMA integrity_check')
+  const result = rows[0]?.integrity_check ?? 'no result'
+  record('File integrity', result === 'ok', result === 'ok' ? '' : result)
+}
+
 async function main(): Promise<void> {
   console.log('Verifying restored database…\n')
 
-  await verifyConstraints()
-  await verifyTriggerFunctions()
+  await verifyIntegrity()
+  await verifyTriggers()
   await verifyIndexes()
-  await verifyConstraintsBite()
+  await verifyRulesBite()
   await verifyAuditImmutability()
   await verifyRowCounts()
 
@@ -186,15 +222,15 @@ async function main(): Promise<void> {
   console.log('')
   if (failed.length > 0) {
     console.error(`${String(failed.length)} check(s) failed. DO NOT PROMOTE THIS RESTORE.`)
-    console.error('Re-run the restore including schema objects, not data only.')
     process.exitCode = 1
     return
   }
 
   console.log('All checks passed.')
   console.log('Now run: ALLOW_DESTRUCTIVE_TESTS=true pnpm test:integration')
-  console.log('That is the strongest single check — the governance tests fail immediately')
-  console.log('if any constraint is missing.')
+  console.log('against a COPY — that suite empties every table. It is the strongest')
+  console.log('single check, because the governance tests fail immediately if any')
+  console.log('rule is missing.')
 }
 
 main()

@@ -6,6 +6,7 @@ import { z } from 'zod'
 import { logger } from '@/lib/logger'
 import { requireAdminAction } from '@/server/auth/guard'
 import { createEnrolment, verifyCode } from '@/server/auth/totp'
+import { encodeRecoveryCodeHashes } from '@/server/auth/recovery-codes'
 import { generateRecoveryCodes } from '@/server/auth/tokens'
 import { db } from '@/server/db/client'
 import { recordAudit } from '@/server/services/audit.service'
@@ -107,7 +108,7 @@ export async function confirmEnrolmentAction(
       totpSecret: secretBase32,
       totpEnabledAt: new Date(),
       totpLastStep: result.step,
-      recoveryCodeHashes: recovery.hashes,
+      recoveryCodeHashes: encodeRecoveryCodeHashes(recovery.hashes),
     },
   })
 
@@ -191,7 +192,7 @@ export async function regenerateRecoveryCodesAction(
 
   await db.user.update({
     where: { id: session.userId },
-    data: { recoveryCodeHashes: recovery.hashes },
+    data: { recoveryCodeHashes: encodeRecoveryCodeHashes(recovery.hashes) },
   })
 
   await recordAudit(scope, {

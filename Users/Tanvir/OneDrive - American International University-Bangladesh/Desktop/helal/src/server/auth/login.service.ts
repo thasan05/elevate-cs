@@ -1,5 +1,7 @@
 import 'server-only'
 
+import { decodeRecoveryCodeHashes, encodeRecoveryCodeHashes } from './recovery-codes'
+
 import { UnauthenticatedError } from '@/lib/errors'
 import { logger } from '@/lib/logger'
 import { db } from '@/server/db/client'
@@ -175,7 +177,7 @@ async function verifySecondFactor(
     email: string
     totpSecret: string | null
     totpLastStep: number | null
-    recoveryCodeHashes: string[]
+    recoveryCodeHashes: string
   },
   supplied: string,
 ): Promise<boolean> {
@@ -200,11 +202,11 @@ async function verifySecondFactor(
     }
   }
 
-  const recovery = consumeRecoveryCode(supplied, user.recoveryCodeHashes)
+  const recovery = consumeRecoveryCode(supplied, decodeRecoveryCodeHashes(user.recoveryCodeHashes))
   if (recovery.matched) {
     await db.user.update({
       where: { id: user.id },
-      data: { recoveryCodeHashes: recovery.remaining },
+      data: { recoveryCodeHashes: encodeRecoveryCodeHashes(recovery.remaining) },
     })
     logger.warn('recovery code consumed', {
       userId: user.id,

@@ -7,15 +7,48 @@ import { PUBLIC_SCOPE, visibleWhere, type ViewerScope } from './scope'
 /**
  * Career repository.
  *
- * `durationMonths` is maintained by a database trigger and is the value the
- * timeline uses to size each block. It is fetched rather than computed here so
- * that the number driving the geometry and the number stated in text are the
- * same number — if they could diverge, the visual argument and the accessible
- * one would eventually disagree.
+ * `durationMonths` sizes each block on the timeline and is also stated in
+ * words beside it. Both come from one number here, so the visual argument and
+ * the accessible one cannot drift apart.
+ *
+ * ── COMPUTED ON READ, NOT STORED ─────────────────────────────────────────
+ * Under Postgres a trigger wrote this column on every insert and update. That
+ * worked for a role with an end date and quietly rotted for a current one:
+ * `now()` is not immutable, so a role still running got a duration frozen at
+ * the moment it was last written, and a NIGHTLY JOB existed purely to go round
+ * and refresh them.
+ *
+ * SQLite has no equivalent trigger, and rather than reproduce the arrangement
+ * this now derives the value at read time. A current role is therefore correct
+ * on the day it is read, by construction — there is no window in which it can
+ * be stale, and the scheduled job has one less reason to exist.
+ *
+ * The stored column remains in the schema and is simply not read. Removing it
+ * is a migration for its own sake; leaving it costs a few bytes and keeps the
+ * door open if a report ever wants the value as it stood at write time.
  */
 
+/**
+ * Whole months between two dates, floored, never below one.
+ *
+ * A role of any length occupies at least one month of timeline: a zero-height
+ * block would read as a rendering fault rather than as a short appointment.
+ */
+export function durationInMonths(start: Date, end: Date | null): number {
+  const finish = end ?? new Date()
+
+  const months =
+    (finish.getUTCFullYear() - start.getUTCFullYear()) * 12 +
+    (finish.getUTCMonth() - start.getUTCMonth()) -
+    // Not yet reached the anniversary day this month, so the month is not
+    // complete. Without this, one day of service reads as a full month.
+    (finish.getUTCDate() < start.getUTCDate() ? 1 : 0)
+
+  return Math.max(1, months)
+}
+
 export async function listCareerRoles(scope: ViewerScope = PUBLIC_SCOPE) {
-  return db.careerRole.findMany({
+  const roles = await db.careerRole.findMany({
     where: visibleWhere(scope),
     select: {
       id: true,
@@ -25,7 +58,6 @@ export async function listCareerRoles(scope: ViewerScope = PUBLIC_SCOPE) {
       endDate: true,
       isCurrent: true,
       summary: true,
-      durationMonths: true,
       organisation: { select: { name: true, shortName: true } },
       achievements: {
         orderBy: { sortRank: 'asc' },
@@ -36,6 +68,11 @@ export async function listCareerRoles(scope: ViewerScope = PUBLIC_SCOPE) {
     // Most recent first. The visitor reads a career from now backwards.
     orderBy: { startDate: 'desc' },
   })
+
+  return roles.map((role) => ({
+    ...role,
+    durationMonths: durationInMonths(role.startDate, role.endDate),
+  }))
 }
 
 export type CareerRole = Awaited<ReturnType<typeof listCareerRoles>>[number]

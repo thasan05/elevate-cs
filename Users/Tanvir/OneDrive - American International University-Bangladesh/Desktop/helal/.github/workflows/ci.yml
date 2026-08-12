@@ -17,7 +17,7 @@ env:
 
 jobs:
   # ---------------------------------------------------------------------------
-  # Fast gates. Fail in under two minutes so a typo does not wait on Postgres.
+  # Fast gates. Fail in under two minutes so a typo does not wait on the slower jobs.
   # ---------------------------------------------------------------------------
   static:
     name: Types, lint, format
@@ -86,25 +86,13 @@ jobs:
     name: Governance, sessions, visibility
     runs-on: ubuntu-latest
 
-    services:
-      postgres:
-        image: postgres:16-alpine
-        env:
-          POSTGRES_USER: test
-          POSTGRES_PASSWORD: test
-          POSTGRES_DB: ahrr_test
-        ports: ['5432:5432']
-        options: >-
-          --health-cmd pg_isready
-          --health-interval 5s
-          --health-timeout 5s
-          --health-retries 10
+    # No service container. The database is a file this job creates and throws
+    # away with the runner, which takes the health-check wait out of every run.
 
     env:
-      # Deliberately contains none of the forbidden markers the setup guard
-      # checks for — `localhost` and `ahrr_test` are unmistakably disposable.
-      DATABASE_URL: postgresql://test:test@localhost:5432/ahrr_test
-      DIRECT_DATABASE_URL: postgresql://test:test@localhost:5432/ahrr_test
+      # The name says "test", which is what the setup guard requires before it
+      # will empty a database. See tests/integration/helpers/setup.ts.
+      DATABASE_URL: file:../data/ci-test.db
       ALLOW_DESTRUCTIVE_TESTS: 'true'
       AUTH_SECRET: ci-only-secret-value-at-least-32-characters
       AUTH_TOKEN_PEPPER: ci-only-pepper-value-at-least-32-characters
@@ -130,17 +118,24 @@ jobs:
       - name: Apply migrations
         run: pnpm db:migrate:deploy
 
-      - name: Verify governance constraints exist
+      # A migration that half-applied is the worst possible false green: the
+      # governance tests would then pass against a database with nothing left
+      # to enforce. Counted BEFORE the suite runs, so a missing migration names
+      # itself instead of surfacing as thirteen confusing assertion failures.
+      - name: Verify governance rules exist
         run: |
-          psql "$DATABASE_URL" -tAc "
-            SELECT count(*) FROM pg_constraint
-             WHERE conname IN (
-               'testimonial_requires_written_consent',
-               'project_requires_text_permission',
-               'media_publication_preconditions',
-               'flagship_requires_full_narrative'
-             )" | grep -qx '4' \
-            || (echo '::error::Governance constraints are missing. The migration did not apply.' && exit 1)
+          count=$(sqlite3 data/ci-test.db "
+            SELECT count(*) FROM sqlite_master
+             WHERE type = 'trigger'
+               AND name IN (
+                 'testimonial_requires_written_consent_upd',
+                 'project_requires_text_permission_upd',
+                 'media_publication_preconditions_upd',
+                 'flagship_requires_full_narrative_upd',
+                 'trg_audit_log_immutable_del'
+               )")
+          test "$count" = "5" ||
+            (echo "::error::Governance rules are missing (found $count of 5). The migration did not apply." && exit 1)
 
       - name: Integration tests
         run: pnpm test:integration
@@ -153,23 +148,8 @@ jobs:
     runs-on: ubuntu-latest
     needs: [static]
 
-    services:
-      postgres:
-        image: postgres:16-alpine
-        env:
-          POSTGRES_USER: test
-          POSTGRES_PASSWORD: test
-          POSTGRES_DB: ahrr_build
-        ports: ['5432:5432']
-        options: >-
-          --health-cmd pg_isready
-          --health-interval 5s
-          --health-timeout 5s
-          --health-retries 10
-
     env:
-      DATABASE_URL: postgresql://test:test@localhost:5432/ahrr_build
-      DIRECT_DATABASE_URL: postgresql://test:test@localhost:5432/ahrr_build
+      DATABASE_URL: file:../data/ci-build.db
       ALLOW_DESTRUCTIVE_TESTS: 'true'
       AUTH_SECRET: ci-only-secret-value-at-least-32-characters
       AUTH_URL: http://localhost:3000

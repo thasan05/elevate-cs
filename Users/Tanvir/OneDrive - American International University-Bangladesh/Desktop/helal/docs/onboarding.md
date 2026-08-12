@@ -22,14 +22,16 @@ Fill in `.env.local`. Generate every secret with:
 openssl rand -base64 48
 ```
 
-You need a Postgres 16+ database. Either a local one or a disposable branch —
-never a shared database, because the integration suite truncates every table.
+There is no database to install. The content lives in one SQLite file at
+`data/site.db`, created by the commands below.
 
-Then:
+One rule: the integration suite EMPTIES every table, so it must never point at
+the file you develop against. It refuses to run unless `DATABASE_URL` names a
+test database, which is why the command below says `test.db`.
 
 ```bash
 pnpm env:check          # validates configuration before anything else runs
-pnpm db:migrate         # schema + governance constraints
+pnpm db:migrate:deploy  # schema + governance rules
 pnpm db:seed            # 28 projects, all résumé-traceable
 pnpm dev
 ```
@@ -65,8 +67,11 @@ That is the accurate state of the project, not a seed defect.
 
 Governance rules live in `prisma/migrations/…_governance_constraints/`, not in
 application code. Publishing an unconsented testimonial, an estimated
-statistic, an un-stripped image or an uncleared defence project raises a
-`check_violation` from Postgres.
+statistic, an un-stripped image or an uncleared defence project is refused by
+a database trigger. Note that Prisma reports every one of these as
+`P2003 Foreign key constraint violated` and discards the trigger's own message
+— the refusal is real, the wording is not. `publish.service.ts` is what
+explains the reason in English before anyone reaches that point.
 
 If you hit one, read the message — `publish.service.ts` translates them into
 plain guidance. Do not remove the constraint. `tests/integration/governance.test.ts`

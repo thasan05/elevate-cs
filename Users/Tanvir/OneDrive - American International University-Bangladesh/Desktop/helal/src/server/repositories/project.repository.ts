@@ -331,9 +331,13 @@ export async function listProjectsForAdmin(
       deletedAt: filters.deleted === true ? { not: null } : null,
       ...(filters.status === undefined ? {} : { status: filters.status }),
       ...(filters.permission === undefined ? {} : { textPermission: filters.permission }),
+      // No `mode: 'insensitive'`: that is a Postgres-only option, and SQLite's
+      // LIKE is already case-insensitive for ASCII, which covers every project
+      // name here. Bengali text would compare case-sensitively, but Bengali
+      // script has no concept of case, so nothing is lost.
       ...(filters.search === undefined || filters.search === ''
         ? {}
-        : { name: { contains: filters.search, mode: 'insensitive' } }),
+        : { name: { contains: filters.search } }),
     },
     select: adminListSelect,
     orderBy: { updatedAt: 'desc' },

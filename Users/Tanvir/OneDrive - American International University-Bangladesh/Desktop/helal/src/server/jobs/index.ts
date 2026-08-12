@@ -195,27 +195,23 @@ export async function purgeTrash(): Promise<JobOutcome> {
   })
 }
 
-/**
- * Refreshes the duration of currently-held roles.
+/*
+ * `refreshCurrentRoleDurations` was here.
  *
- * `durationMonths` is maintained by a database trigger on write, but a role
- * with no end date keeps growing while nothing writes to it. The timeline
- * encodes tenure as physical block height, so a stale value makes the current
- * role render visibly shorter than it is — the one thing that page exists to
- * get right.
+ * It existed because a database trigger computed `durationMonths` at write
+ * time, and a role with no end date keeps growing while nothing writes to it —
+ * so the timeline rendered a current role visibly shorter than it was, which
+ * is the one thing that page exists to get right. The job went round nightly
+ * poking rows to make the trigger fire again.
+ *
+ * The repository now derives the value at read time, so a current role is
+ * correct on the day it is read and there is no staleness window to patch.
+ * The job had no remaining purpose, and a scheduled task that does nothing is
+ * worse than none: it still runs, still logs, and still looks like a safety
+ * net somebody might rely on.
+ *
+ * See `durationInMonths` in career.repository.ts.
  */
-export async function refreshCurrentRoleDurations(): Promise<JobOutcome> {
-  return run('refresh-role-durations', async () => {
-    // A no-op update fires the trigger, which recomputes from `now()`.
-    const result = await db.$executeRaw`
-      UPDATE career_roles
-         SET "startDate" = "startDate"
-       WHERE "endDate" IS NULL AND "deletedAt" IS NULL
-    `
-
-    return { job: 'refresh-role-durations', itemsAffected: result }
-  })
-}
 
 /**
  * Collapses redirect chains.
@@ -262,7 +258,6 @@ export const JOBS = {
   'promote-scheduled': promoteScheduled,
   'purge-enquiries': purgeExpiredEnquiries,
   'purge-trash': purgeTrash,
-  'refresh-role-durations': refreshCurrentRoleDurations,
   'collapse-redirects': collapseRedirectChains,
 } as const
 

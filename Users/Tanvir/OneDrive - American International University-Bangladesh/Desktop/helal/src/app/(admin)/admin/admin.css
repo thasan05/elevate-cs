@@ -753,6 +753,120 @@ body {
   color: var(--ink-800);
 }
 
+/* --- Content forms ----------------------------------------------------------
+   Shared by every CRUD screen. Written before the first one shipped rather
+   than after the third — `.breadcrumb`, `.detail-list`, `.setup-key` and
+   `.recovery-codes` were all used in components without ever being defined,
+   and unstyled markup keeps working, which is exactly why nobody notices.
+   ------------------------------------------------------------------------- */
+
+.entity-form {
+  /* Held near the classic measure. A text input stretched across a 1400px
+     screen makes a 40-character title look like a mistake. */
+  max-width: 42rem;
+}
+
+.entity-form .field + .field,
+.entity-form .field-row + .field,
+.entity-form .field + .field-row,
+.entity-form .field-row + .field-row {
+  margin-top: var(--space-4);
+}
+
+.entity-form label {
+  display: block;
+  margin-bottom: var(--space-2);
+  font-weight: 500;
+}
+
+.entity-form input[type='text'],
+.entity-form input[type='number'],
+.entity-form input[type='email'],
+.entity-form input[type='url'],
+.entity-form input[type='date'],
+.entity-form select,
+.entity-form textarea {
+  width: 100%;
+  /* 44px minimum target (WCAG 2.5.8), 16px text so iOS does not zoom the
+     whole page when the field is focused. */
+  min-height: 2.75rem;
+  padding: 0.5rem var(--space-3);
+  font: inherit;
+  font-size: 1rem;
+  color: var(--ink-900);
+  background: var(--lime-050);
+  border: 1px solid var(--slate-500);
+  border-radius: var(--radius);
+}
+
+.entity-form textarea {
+  min-height: 9rem;
+  line-height: 1.6;
+  resize: vertical;
+}
+
+.entity-form :focus-visible {
+  outline: 2px solid var(--blueprint-800);
+  outline-offset: 1px;
+}
+
+/*
+ * A disabled field states WHY beside it, never on hover.
+ *
+ * The end-year input disables itself when a credential is marked in progress.
+ * Without the adjacent hint that reads as a broken form, and a title attribute
+ * would be invisible to keyboard and touch users — the ones who cannot hover.
+ */
+.entity-form input:disabled,
+.entity-form select:disabled {
+  background: var(--lime-200);
+  color: var(--slate-500);
+  cursor: not-allowed;
+}
+
+.entity-form input[aria-invalid='true'],
+.entity-form select[aria-invalid='true'],
+.entity-form textarea[aria-invalid='true'] {
+  border-color: var(--error-700);
+  border-width: 2px;
+}
+
+/* Two fields side by side above 40rem, stacked below. Year pairs and
+   status/order belong together; forcing them full-width separates things the
+   editor reads as one decision. */
+.field-row {
+  display: grid;
+  gap: var(--space-4);
+}
+
+@media (min-width: 40rem) {
+  .field-row {
+    grid-template-columns: 1fr 1fr;
+  }
+}
+
+/*
+ * Errors are text, and they carry a mark as well as a colour.
+ *
+ * Red alone fails for the ~8% of men with a colour vision deficiency, which
+ * for a site whose editors are a construction executive and his assistant is
+ * not a hypothetical share.
+ */
+.field-error {
+  margin-top: var(--space-2);
+  font-size: 0.875rem;
+  font-weight: 500;
+  color: var(--error-700);
+}
+
+.field-error::before {
+  content: '✕ ';
+}
+
+.entity-form button[type='submit'] {
+  margin-top: var(--space-6);
+}
+
 /* --- Responsive ------------------------------------------------------------ */
 
 @media (max-width: 60rem) {

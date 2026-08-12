@@ -162,6 +162,62 @@ test.describe('admin access', () => {
     await expect(page.getByRole('button', { name: 'Not responded after all' })).toBeVisible()
   })
 
+  /**
+   * The CRUD pattern, exercised end to end on one section.
+   *
+   * Every content section is built from the same three pieces — a Zod schema,
+   * `runMutation`, and a form — so proving the pattern once here is worth more
+   * than shallow coverage of eight. What it actually asserts is that a person
+   * can add something, see it, change it and remove it, which is the whole
+   * point of the admin and was untested until now.
+   */
+  test('adds, edits and removes a credential', async () => {
+    await page.goto('/admin/credentials')
+    await page.getByRole('link', { name: 'Add a credential' }).click()
+
+    await page.getByLabel('Title').fill('MSc in Structural Engineering')
+    await page.getByLabel('Institution').fill('Bangladesh University of Engineering and Technology')
+    await page.getByLabel('Type').selectOption('EDUCATION')
+    await page.getByLabel('Year started').fill('2009')
+    await page.getByLabel('Year completed').fill('2011')
+    await page.getByRole('button', { name: 'Add credential' }).click()
+
+    await expect(page.getByRole('status')).toContainText('Saved')
+
+    // It reaches the list, which is the only proof that matters — a save that
+    // reports success and writes nowhere visible is the failure this catches.
+    await page.goto('/admin/credentials')
+    await expect(page.getByRole('link', { name: 'MSc in Structural Engineering' })).toBeVisible()
+
+    // ── The in-progress rule, enforced in the form ────────────────────────
+    // The database refuses this combination and reports it as a foreign-key
+    // error that explains nothing, so the form has to make it impossible to
+    // express. Ticking the box must disable the end year, not merely warn.
+    await page.getByRole('link', { name: 'MSc in Structural Engineering' }).click()
+    await page.getByLabel('Still in progress').check()
+    await expect(page.getByLabel('Year completed')).toBeDisabled()
+
+    await page.getByLabel('Still in progress').uncheck()
+    await page.getByLabel('Title').fill('MSc in Structural Engineering (revised)')
+    await page.getByRole('button', { name: 'Save changes' }).click()
+    await expect(page.getByRole('status')).toContainText('Saved')
+
+    await page.goto('/admin/credentials')
+    await expect(page.getByRole('link', { name: 'MSc in Structural Engineering (revised)' })).toBeVisible()
+
+    // ── Removal is a soft delete ──────────────────────────────────────────
+    await page.getByRole('link', { name: 'MSc in Structural Engineering (revised)' }).click()
+    await page.getByRole('button', { name: 'Remove this credential' }).click()
+
+    // Removal returns to the list, so waiting for that navigation is also what
+    // makes this assertion honest. Navigating manually instead raced the write
+    // and read the list back before the delete had committed.
+    await page.waitForURL('**/admin/credentials', { timeout: 30_000 })
+    await expect(
+      page.getByRole('link', { name: 'MSc in Structural Engineering (revised)' }),
+    ).toHaveCount(0)
+  })
+
   test('signing out closes the session', async () => {
     await page.goto('/admin')
     await page.getByRole('button', { name: 'Sign out' }).click()

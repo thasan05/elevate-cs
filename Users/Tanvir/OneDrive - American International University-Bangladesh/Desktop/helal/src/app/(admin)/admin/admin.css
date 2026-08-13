@@ -896,6 +896,25 @@ body {
   font-weight: 500;
 }
 
+/* The diff column carries the substance of an audit entry, so it gets room
+   and wraps rather than truncating — a log that hides the change is a log
+   nobody can use to answer the question they came with. */
+.audit-diff {
+  font-family: ui-monospace, 'Cascadia Mono', 'Consolas', monospace;
+  font-size: 0.8125rem;
+  overflow-wrap: anywhere;
+  max-width: 32rem;
+}
+
+/* Marks a value that is still a placeholder or still unwritten. Text, not a
+   colour — colour alone conveys nothing to a screen reader or to the ~8% of
+   men with a colour vision deficiency. */
+.field-flag {
+  font-size: 0.8125rem;
+  font-weight: 400;
+  color: var(--error-700);
+}
+
 /* --- Responsive ------------------------------------------------------------ */
 
 @media (max-width: 60rem) {

@@ -57,6 +57,8 @@ const FAQ = [
   },
 ] as const
 
+import { getSettings } from '@/server/repositories/setting.repository'
+
 export const metadata: Metadata = buildMetadata({
   title: 'Contact',
   description: `Enquiries about consulting, project delivery and speaking. ${IDENTITY.locality}, ${IDENTITY.country}. Typical response within ${RESPONSE_WINDOW}.`,
@@ -68,6 +70,19 @@ interface ContactPageProps {
 }
 
 export default async function ContactPage({ searchParams }: ContactPageProps) {
+  const settings = await getSettings()
+
+  /*
+   * Read once, with a fallback each.
+   *
+   * `getSettings` guarantees every declared key, but its return type is a
+   * `Record<string, string>` and cannot say so — `noUncheckedIndexedAccess`
+   * is right to insist. Naming them here also keeps the JSX readable.
+   */
+  const contactEmail = settings['contact.email'] ?? ''
+  const contactPhone = settings['contact.phone'] ?? ''
+  const contactHours = settings['contact.hours'] ?? ''
+
   const params = await searchParams
 
   // FAQPage markup is the highest-ROI structured data on the site: genuinely
@@ -122,14 +137,25 @@ export default async function ContactPage({ searchParams }: ContactPageProps) {
               <div>
                 <dt>Email</dt>
                 <dd>
-                  {/* [PLACEHOLDER] Custom-domain address required. */}
-                  <a href="mailto:enquiries@example.com">enquiries@example.com</a>
+                  <a href={`mailto:${contactEmail}`}>{contactEmail}</a>
                 </dd>
               </div>
 
+              {/* Omitted entirely when unset, rather than rendered as an empty
+                  row. A labelled blank reads as a broken page; an absent
+                  channel reads as a channel he does not offer. */}
+              {contactPhone !== '' && (
+                <div>
+                  <dt>Telephone</dt>
+                  <dd>
+                    <a href={`tel:${contactPhone.replace(/\s/g, '')}`}>{contactPhone}</a>
+                  </dd>
+                </div>
+              )}
+
               <div>
                 <dt>Office hours</dt>
-                <dd className="data">Sun–Thu, 10:00–18:00 (GMT+6)</dd>
+                <dd className="data">{contactHours}</dd>
               </div>
 
               <div>

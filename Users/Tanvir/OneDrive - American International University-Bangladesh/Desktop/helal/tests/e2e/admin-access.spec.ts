@@ -350,6 +350,27 @@ test.describe('admin access', () => {
     await expect(page.getByRole('heading', { level: 1 })).toContainText('I build things that have to last.')
   })
 
+  /**
+   * The Owner-only screens, seen by an Editor.
+   *
+   * The account this suite runs as is an EDITOR, which makes it the right one
+   * to check these with: the refusal has to be RENDERED, in words, before any
+   * work is done. A form that accepts input and then rejects the submission
+   * wastes the person's time and reads as a fault; hiding the navigation link
+   * would be worse still, because they would have no idea the screen exists.
+   */
+  test('explains, rather than breaks, on the Owner-only screens', async () => {
+    await page.goto('/admin/settings')
+    await expect(page.getByRole('heading', { name: 'Settings', level: 1 })).toBeVisible()
+    await expect(page.getByText(/Only the Owner can change these/)).toBeVisible()
+    // No form to fill in and have refused later.
+    await expect(page.getByRole('button', { name: 'Save settings' })).toHaveCount(0)
+
+    await page.goto('/admin/audit')
+    await expect(page.getByRole('heading', { name: 'Audit log', level: 1 })).toBeVisible()
+    await expect(page.getByText(/Only the Owner can read the audit log/)).toBeVisible()
+  })
+
   test('signing out closes the session', async () => {
     await page.goto('/admin')
     await page.getByRole('button', { name: 'Sign out' }).click()

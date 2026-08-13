@@ -2,7 +2,7 @@ import 'server-only'
 
 import { db } from '@/server/db/client'
 
-import { PUBLIC_SCOPE, visibleProjectWhere, visibleWhere, type ViewerScope } from './scope'
+import { isAdminScope, PUBLIC_SCOPE, visibleProjectWhere, visibleWhere, type ViewerScope } from './scope'
 
 /**
  * Capabilities and their evidence.
@@ -60,3 +60,52 @@ export async function listCapabilitiesWithEvidence(scope: ViewerScope = PUBLIC_S
 export type CapabilityWithEvidence = Awaited<
   ReturnType<typeof listCapabilitiesWithEvidence>
 >[number]
+
+export async function listCapabilitiesForAdmin(scope: ViewerScope) {
+  if (!isAdminScope(scope)) throw new Error('listCapabilitiesForAdmin requires an admin scope')
+
+  return db.capability.findMany({
+    where: { deletedAt: null },
+    select: {
+      id: true,
+      slug: true,
+      name: true,
+      status: true,
+      sortRank: true,
+      _count: { select: { projects: true } },
+    },
+    orderBy: { sortRank: 'asc' },
+  })
+}
+
+export async function getCapabilityForAdmin(scope: ViewerScope, id: string) {
+  if (!isAdminScope(scope)) throw new Error('getCapabilityForAdmin requires an admin scope')
+
+  return db.capability.findFirst({
+    where: { id, deletedAt: null },
+    include: { projects: { select: { projectId: true } } },
+  })
+}
+
+/**
+ * Projects that may be offered as evidence for a capability.
+ *
+ * Every project, not only the published ones. A capability is often drafted
+ * alongside the project sheet that will evidence it, and refusing to link them
+ * until the sheet is live would force the editor to come back later — which is
+ * exactly the kind of second visit that never happens.
+ *
+ * The public page already filters: it renders evidence only from projects a
+ * visitor may see, so an unpublished link is invisible rather than a leak.
+ */
+export async function listProjectsForEvidence(scope: ViewerScope) {
+  if (!isAdminScope(scope)) throw new Error('listProjectsForEvidence requires an admin scope')
+
+  return db.project.findMany({
+    where: { deletedAt: null },
+    select: { id: true, name: true, status: true },
+    orderBy: { name: 'asc' },
+  })
+}
+
+export type AdminCapability = NonNullable<Awaited<ReturnType<typeof getCapabilityForAdmin>>>

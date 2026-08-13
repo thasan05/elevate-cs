@@ -274,6 +274,47 @@ test.describe('admin access', () => {
     await expect(page.getByRole('link', { name: 'Head of Delivery' })).toHaveCount(0)
   })
 
+  /**
+   * Expertise, where the risk is the multi-select.
+   *
+   * `Object.fromEntries(formData)` keeps only the LAST value for a repeated
+   * key, so reading the evidence checkboxes the ordinary way would link
+   * exactly one project no matter how many were ticked — and a form that saves
+   * successfully while quietly dropping most of the input is the kind of
+   * defect nobody reports, because it looks like it worked.
+   *
+   * Ticking two and counting two is the whole test.
+   */
+  test('adds a capability and links more than one project as evidence', async () => {
+    await page.goto('/admin/expertise')
+    await page.getByRole('link', { name: 'Add a capability' }).click()
+
+    await page.getByLabel('Name').fill('Marine and waterfront works')
+    await page.getByLabel('Web address').fill('marine-and-waterfront-works')
+    await page.getByLabel('How this is done').fill('Tidal survey first, then sequencing around it.')
+
+    const evidence = page.getByRole('group', { name: 'Evidence' }).getByRole('checkbox')
+    await evidence.nth(0).check()
+    await evidence.nth(1).check()
+
+    await page.getByRole('button', { name: 'Add capability' }).click()
+    await expect(page.getByRole('status')).toContainText('Saved')
+
+    await page.goto('/admin/expertise')
+    const row = page.getByRole('row', { name: /Marine and waterfront works/ })
+    await expect(row).toContainText('2 projects')
+
+    // And they survive a reload as the same two, rather than being replaced by
+    // whichever one happened to be last.
+    await page.getByRole('link', { name: 'Marine and waterfront works' }).click()
+    const checked = page.getByRole('group', { name: 'Evidence' }).getByRole('checkbox', { checked: true })
+    await expect(checked).toHaveCount(2)
+
+    await page.getByRole('button', { name: 'Remove this capability' }).click()
+    await page.waitForURL('**/admin/expertise', { timeout: 30_000 })
+    await expect(page.getByRole('link', { name: 'Marine and waterfront works' })).toHaveCount(0)
+  })
+
   test('signing out closes the session', async () => {
     await page.goto('/admin')
     await page.getByRole('button', { name: 'Sign out' }).click()

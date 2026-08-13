@@ -867,6 +867,35 @@ body {
   margin-top: var(--space-6);
 }
 
+/* Evidence checkboxes. A plain list, scrollable once it outgrows the panel —
+   28 projects in a single column would push the save button off the screen,
+   and a form whose submit is invisible reads as one that cannot be submitted. */
+.checkbox-list {
+  list-style: none;
+  margin: var(--space-3) 0 0;
+  padding: var(--space-3);
+  max-height: 18rem;
+  overflow-y: auto;
+  background: var(--lime-050);
+  border: 1px solid var(--lime-300);
+  border-radius: var(--radius);
+}
+
+.checkbox-list li + li {
+  margin-top: var(--space-2);
+}
+
+.entity-form fieldset {
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.entity-form legend {
+  padding: 0;
+  font-weight: 500;
+}
+
 /* --- Responsive ------------------------------------------------------------ */
 
 @media (max-width: 60rem) {

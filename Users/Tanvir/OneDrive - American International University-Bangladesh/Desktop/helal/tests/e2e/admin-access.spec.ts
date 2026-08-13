@@ -371,6 +371,46 @@ test.describe('admin access', () => {
     await expect(page.getByText(/Only the Owner can read the audit log/)).toBeVisible()
   })
 
+  /**
+   * Documents. The version rule is the part worth testing.
+   *
+   * A download is a named pointer at a file rather than a link to one, so that
+   * replacing the file leaves every saved link working. The version must track
+   * the FILE and not the record — renaming or republishing is not a new
+   * version, and if it were, the number would stop meaning anything.
+   */
+  test('adds a download and versions only when the file changes', async () => {
+    await page.goto('/admin/documents')
+    await page.getByRole('link', { name: 'Add a download' }).click()
+
+    await page.getByLabel('Title').fill('Professional profile')
+    await page.getByLabel('Web address').fill('professional-profile')
+    await page.getByRole('button', { name: 'Add download' }).click()
+    await expect(page.getByRole('status')).toContainText('Saved')
+
+    await page.goto('/admin/documents')
+    const row = page.getByRole('row', { name: /Professional profile/ })
+    await expect(row).toBeVisible()
+    // Flagged, because a published download with no file is a broken promise.
+    await expect(row).toContainText('no file')
+
+    await page.getByRole('link', { name: 'Professional profile' }).click()
+    await expect(page.getByRole('heading', { level: 1 })).toContainText('Professional profile')
+
+    // A rename is not a new version.
+    await page.getByLabel('Title').fill('Professional profile 2026')
+    await page.getByRole('button', { name: 'Save changes' }).click()
+    await expect(page.getByRole('status')).toContainText('Saved')
+
+    await page.goto('/admin/documents')
+    await expect(page.getByRole('row', { name: /Professional profile 2026/ })).toContainText('1')
+
+    await page.getByRole('link', { name: 'Professional profile 2026' }).click()
+    await page.getByRole('button', { name: 'Remove this download' }).click()
+    await page.waitForURL('**/admin/documents', { timeout: 30_000 })
+    await expect(page.getByRole('link', { name: 'Professional profile 2026' })).toHaveCount(0)
+  })
+
   test('signing out closes the session', async () => {
     await page.goto('/admin')
     await page.getByRole('button', { name: 'Sign out' }).click()

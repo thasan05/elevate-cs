@@ -35,11 +35,24 @@ export const metadata: Metadata = buildMetadata({
   type: 'profile',
 })
 
+/**
+ * The SHAPE of the page: five chapters, in order, each with a margin note.
+ *
+ * The prose itself is no longer here — it is edited in the admin and read from
+ * `page_content`, keyed by `blockId`. What stays in code is the argument the
+ * page makes, which was settled in Phase 3 and is not something to change by
+ * typing into a form.
+ *
+ * The margin notes stay too: they are résumé-traceable facts, and the rule
+ * from Phase 1 is that those are never invented or edited casually.
+ */
+import { getPageBlocks } from '@/server/repositories/page-content.repository'
+
 interface Chapter {
   number: string
   title: string
-  /** [PLACEHOLDER — interview] */
-  body: string
+  /** Looked up in `lib/page-blocks.ts`; falls back to the placeholder. */
+  blockId: string
   /** Résumé-traceable. */
   margin: string[]
 }
@@ -47,37 +60,39 @@ interface Chapter {
 const CHAPTERS: Chapter[] = [
   {
     number: '01',
+    blockId: 'chapter-01',
     title: 'Formation',
-    body: '[PLACEHOLDER — interview] BUET, and the first sites. What the classroom does not teach.',
     margin: ['2003–2008', 'BUET', 'Civil engineering'],
   },
   {
     number: '02',
+    blockId: 'chapter-02',
     title: 'The trade',
-    body: '[PLACEHOLDER — interview] Learning to build — Apan Builders, then VOLUMEZERO.',
     margin: ['2009–2016', 'Baridhara', 'Gulshan Avenue', '18 storeys, LEED'],
   },
   {
     number: '03',
+    blockId: 'chapter-03',
     title: 'Learning to operate',
-    body: '[PLACEHOLDER — interview] The COO transition at AWR, and the Executive MBA taken alongside it.',
     margin: ['2016–2024', 'AWR Developments', 'EMBA, North South'],
   },
   {
     number: '04',
+    blockId: 'chapter-04',
     title: 'What I believe',
-    body: '[PLACEHOLDER — interview] Sustainable construction, servant leadership, and what he holds himself to.',
     margin: ['Rangs Properties', '2024–2025'],
   },
   {
     number: '05',
+    blockId: 'chapter-05',
     title: 'What comes next',
-    body: '[PLACEHOLDER — interview]',
     margin: ['2025–', 'Edison Real Estate', 'Verona Condominium'],
   },
 ]
 
-export default function AboutPage() {
+export default async function AboutPage() {
+  const blocks = await getPageBlocks('about')
+
   return (
     <>
       {/* Chapter opener: near-empty by design. The pause is what makes the
@@ -86,8 +101,7 @@ export default function AboutPage() {
         <div className="container container-wide">
           <p className="section-marker">§ 00 — About</p>
           <h1 className="display-1 about-title">
-            {/* [PLACEHOLDER — interview] */}
-            I build things that have to last.
+            {blocks.headline}
           </h1>
         </div>
       </section>
@@ -113,7 +127,7 @@ export default function AboutPage() {
                   most common way editorial pages become unreadable.
                 */}
                 <div className="prose body-large about-body">
-                  <p>{chapter.body}</p>
+                  <p>{blocks[chapter.blockId]}</p>
                 </div>
               </div>
 

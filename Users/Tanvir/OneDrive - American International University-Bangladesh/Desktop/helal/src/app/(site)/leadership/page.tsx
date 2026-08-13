@@ -37,10 +37,12 @@ export const metadata: Metadata = buildMetadata({
   path: '/leadership',
 })
 
+import { getPageBlocks } from '@/server/repositories/page-content.repository'
+
 interface Clause {
   title: string
-  /** [PLACEHOLDER — interview] */
-  body: string
+  /** Looked up in `lib/page-blocks.ts`; falls back to the placeholder. */
+  blockId: string
   /** Résumé-traceable. Never invented. */
   evidence: string
 }
@@ -48,47 +50,49 @@ interface Clause {
 const CLAUSES: Clause[] = [
   {
     title: 'Philosophy',
-    body: '[PLACEHOLDER — interview] His stated position on servant and authentic leadership, in his own words.',
+    blockId: 'philosophy',
     evidence: 'Operations across a 361-person developer, AWR Developments, 2016–2024',
   },
   {
     title: 'Decision-making',
-    body: '[PLACEHOLDER — interview] How a call gets made when the information is incomplete.',
+    blockId: 'decision-making',
     evidence: 'Feasibility studies, budgets and forecasts for contract awards and disbursements',
   },
   {
     title: 'Management style',
-    body: '[PLACEHOLDER — interview]',
+    blockId: 'management-style',
     evidence: 'Cross-functional operations: supply chain, sales & marketing, land & logistics',
   },
   {
     title: 'Project governance',
-    body: '[PLACEHOLDER — interview]',
+    blockId: 'project-governance',
     evidence: 'Progress monitored via detailed schedules; performance reported to senior leadership',
   },
   {
     title: 'Stakeholder management',
-    body: '[PLACEHOLDER — interview]',
+    blockId: 'stakeholder-management',
     evidence: 'Landowners, ministries and private firms; VIP site visits; contract negotiation',
   },
   {
     title: 'Risk management',
-    body: '[PLACEHOLDER — interview]',
+    blockId: 'risk-management',
     evidence: 'Quality assurance, material testing and safety protocol enforcement on site',
   },
   {
     title: 'Team leadership',
-    body: '[PLACEHOLDER — interview]',
+    blockId: 'team-leadership',
     evidence: 'Mentoring project managers, engineers and site staff across five firms',
   },
   {
     title: 'Professional values',
-    body: '[PLACEHOLDER — interview]',
+    blockId: 'professional-values',
     evidence: 'Sustainable construction models adopted at Rangs Properties; LEED delivery at VOLUMEZERO',
   },
 ]
 
-export default function LeadershipPage() {
+export default async function LeadershipPage() {
+  const blocks = await getPageBlocks('leadership')
+
   return (
     <>
       <section className="band leadership-header field-drawing" data-register="view">
@@ -119,7 +123,7 @@ export default function LeadershipPage() {
                     <span className="visually-hidden">{String(index + 1).padStart(2, '0')} — </span>
                     {clause.title}
                   </h3>
-                  <p className="body-large clause-text">{clause.body}</p>
+                  <p className="body-large clause-text">{blocks[clause.blockId]}</p>
                 </div>
 
                 {/*

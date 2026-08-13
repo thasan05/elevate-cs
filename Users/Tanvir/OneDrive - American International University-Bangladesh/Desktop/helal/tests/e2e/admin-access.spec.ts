@@ -315,6 +315,41 @@ test.describe('admin access', () => {
     await expect(page.getByRole('link', { name: 'Marine and waterfront works' })).toHaveCount(0)
   })
 
+  /**
+   * Pages, where the only assertion that matters is on the PUBLIC page.
+   *
+   * The whole point of this section is that the client can change the words on
+   * his own site without a developer. A test that edits a field and checks the
+   * field still holds it proves nothing — it has to follow the text out to
+   * /about and find it there, through the cache, the fallback merge and the
+   * revalidation.
+   */
+  test('edits page prose and it reaches the public page', async () => {
+    const headline = `Built to outlast the people who built it. ${String(Date.now())}`
+
+    await page.goto('/admin/pages')
+    await page.getByRole('link', { name: 'About' }).click()
+
+    await page.getByLabel('Opening line').fill(headline)
+    await page.getByLabel('Status').selectOption('PUBLISHED')
+    await page.getByRole('button', { name: 'Save' }).click()
+    await expect(page.getByRole('status')).toContainText('Saved')
+
+    // THE assertion. Everything before it is setup.
+    await page.goto('/about')
+    await expect(page.getByRole('heading', { level: 1 })).toContainText(headline)
+
+    // Cleared again, and the declared fallback comes back rather than a gap.
+    // A blank passage on a live page is worse than an out-of-date one.
+    await page.goto('/admin/pages/about')
+    await page.getByLabel('Opening line').fill('')
+    await page.getByRole('button', { name: 'Save' }).click()
+    await expect(page.getByRole('status')).toContainText('Saved')
+
+    await page.goto('/about')
+    await expect(page.getByRole('heading', { level: 1 })).toContainText('I build things that have to last.')
+  })
+
   test('signing out closes the session', async () => {
     await page.goto('/admin')
     await page.getByRole('button', { name: 'Sign out' }).click()

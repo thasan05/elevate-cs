@@ -915,6 +915,51 @@ body {
   color: var(--error-700);
 }
 
+/* Row actions sit side by side and wrap on a narrow screen. Each is its own
+   form, so this is a flex container of forms rather than of controls. */
+.row-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.row-actions form {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  margin: 0;
+}
+
+.row-actions select {
+  min-height: 2.25rem;
+  padding: 0.25rem var(--space-2);
+  font: inherit;
+  font-size: 0.875rem;
+  border: 1px solid var(--slate-500);
+  border-radius: var(--radius);
+  background: var(--lime-050);
+}
+
+/*
+ * The one-time setup link.
+ *
+ * Selectable in full, wrapping rather than truncating, and monospaced: this
+ * gets copied into a message to somebody else, and a link truncated by CSS is
+ * a link pasted broken.
+ */
+.setup-link {
+  margin: var(--space-4) 0 var(--space-2);
+  padding: var(--space-3);
+  background: var(--lime-200);
+  border-left: 3px solid var(--brass-500);
+  border-radius: var(--radius);
+  font-family: ui-monospace, 'Cascadia Mono', 'Consolas', monospace;
+  font-size: 0.9375rem;
+  overflow-wrap: anywhere;
+  user-select: all;
+}
+
 /* --- Responsive ------------------------------------------------------------ */
 
 @media (max-width: 60rem) {

@@ -23,7 +23,13 @@ import { PrismaClient } from '@prisma/client'
 
 import { hashPassword } from '../../src/server/auth/password'
 
-import { E2E_ENQUIRY_EMAIL, E2E_ENQUIRY_ORGANISATION, E2E_USER_EMAIL, E2E_USER_PASSWORD } from './credentials'
+import {
+  E2E_ENQUIRY_EMAIL,
+  E2E_ENQUIRY_ORGANISATION,
+  E2E_FIXTURE_PREFIX,
+  E2E_USER_EMAIL,
+  E2E_USER_PASSWORD,
+} from './credentials'
 
 const db = new PrismaClient()
 
@@ -69,6 +75,26 @@ async function main(): Promise<void> {
   // A live session would skip the sign-in step entirely, and the suite would
   // pass without exercising the thing it was written for.
   await db.session.deleteMany({ where: { userId: user.id } })
+
+  /*
+   * ── CLEAR WHAT PREVIOUS RUNS LEFT BEHIND ───────────────────────────────
+   * Each CRUD test creates a row, asserts on it by name, and removes it at the
+   * end. A run that fails partway never reaches the removal, so the row
+   * survives — and the NEXT run finds two rows with the same name and fails on
+   * a strict-mode violation rather than on anything real.
+   *
+   * That is the worst kind of test failure: it points at the test that is
+   * working, blames it for a mess made by a different test in an earlier run,
+   * and gets worse every time somebody re-runs the suite to see if it was
+   * flaky.
+   *
+   * Hard-deleted, not soft-deleted. These are test artefacts, and a soft
+   * delete would leave them in the Trash accumulating for ever.
+   */
+  await db.credential.deleteMany({ where: { title: { startsWith: E2E_FIXTURE_PREFIX } } })
+  await db.careerRole.deleteMany({ where: { title: { startsWith: E2E_FIXTURE_PREFIX } } })
+  await db.capability.deleteMany({ where: { name: { startsWith: E2E_FIXTURE_PREFIX } } })
+  await db.download.deleteMany({ where: { title: { startsWith: E2E_FIXTURE_PREFIX } } })
 
   /*
    * The suite's own enquiry, identified by its address rather than by "is the

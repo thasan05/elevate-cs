@@ -1,7 +1,7 @@
 import 'server-only'
 
 import { revalidatePath } from 'next/cache'
-import type { UserRole } from '@prisma/client'
+import type { AuditAction, UserRole } from '@prisma/client'
 import type { z } from 'zod'
 
 import { logger } from '@/lib/logger'
@@ -56,8 +56,15 @@ export interface MutationConfig<TSchema extends z.ZodType, TResult> {
 
   schema: TSchema
 
-  /** `CREATE`, `UPDATE` or `DELETE` — recorded in the audit log. */
-  action: 'CREATE' | 'UPDATE' | 'DELETE'
+  /**
+   * Recorded in the audit log.
+   *
+   * The full enum rather than a create/update/delete subset. `PERMISSION_CHANGE`
+   * is the one that matters: reading the log later, "who was given Editor and
+   * when" is a different question from "who edited a row", and collapsing them
+   * into UPDATE would make the log answer neither.
+   */
+  action: AuditAction
 
   /**
    * Paths to invalidate beyond the admin section itself.

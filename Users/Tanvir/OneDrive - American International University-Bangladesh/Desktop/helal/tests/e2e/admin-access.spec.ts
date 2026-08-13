@@ -1,7 +1,12 @@
 import { expect, test, type Page } from '@playwright/test'
 import { Secret, TOTP } from 'otpauth'
 
-import { E2E_ENQUIRY_ORGANISATION, E2E_USER_EMAIL, E2E_USER_PASSWORD } from './credentials'
+import {
+  E2E_ENQUIRY_ORGANISATION,
+  E2E_FIXTURE_PREFIX,
+  E2E_USER_EMAIL,
+  E2E_USER_PASSWORD,
+} from './credentials'
 
 /**
  * Can the client get into his own CMS?
@@ -175,25 +180,25 @@ test.describe('admin access', () => {
     await page.goto('/admin/credentials')
     await page.getByRole('link', { name: 'Add a credential' }).click()
 
-    await page.getByLabel('Title').fill('MSc in Structural Engineering')
+    await page.getByLabel('Title').fill(`${E2E_FIXTURE_PREFIX}MSc in Structural Engineering`)
     await page.getByLabel('Institution').fill('Bangladesh University of Engineering and Technology')
     await page.getByLabel('Type').selectOption('EDUCATION')
     await page.getByLabel('Year started').fill('2009')
     await page.getByLabel('Year completed').fill('2011')
     await page.getByRole('button', { name: 'Add credential' }).click()
 
-    await expect(page.getByRole('status')).toContainText('Saved')
+    await expect(page.locator('.form-notice')).toContainText('Saved')
 
     // It reaches the list, which is the only proof that matters — a save that
     // reports success and writes nowhere visible is the failure this catches.
     await page.goto('/admin/credentials')
-    await expect(page.getByRole('link', { name: 'MSc in Structural Engineering' })).toBeVisible()
+    await expect(page.getByRole('link', { name: `${E2E_FIXTURE_PREFIX}MSc in Structural Engineering` })).toBeVisible()
 
     // ── The in-progress rule, enforced in the form ────────────────────────
     // The database refuses this combination and reports it as a foreign-key
     // error that explains nothing, so the form has to make it impossible to
     // express. Ticking the box must disable the end year, not merely warn.
-    await page.getByRole('link', { name: 'MSc in Structural Engineering' }).click()
+    await page.getByRole('link', { name: `${E2E_FIXTURE_PREFIX}MSc in Structural Engineering` }).click()
     await page.getByLabel('Still in progress').check()
     await expect(page.getByLabel('Year completed')).toBeDisabled()
 
@@ -202,18 +207,18 @@ test.describe('admin access', () => {
     // string. Unchecking the box before saving — as this test originally did —
     // walked straight past the bug.
     await page.getByRole('button', { name: 'Save changes' }).click()
-    await expect(page.getByRole('status')).toContainText('Saved')
+    await expect(page.locator('.form-notice')).toContainText('Saved')
 
     await page.getByLabel('Still in progress').uncheck()
-    await page.getByLabel('Title').fill('MSc in Structural Engineering (revised)')
+    await page.getByLabel('Title').fill(`${E2E_FIXTURE_PREFIX}MSc in Structural Engineering (revised)`)
     await page.getByRole('button', { name: 'Save changes' }).click()
-    await expect(page.getByRole('status')).toContainText('Saved')
+    await expect(page.locator('.form-notice')).toContainText('Saved')
 
     await page.goto('/admin/credentials')
-    await expect(page.getByRole('link', { name: 'MSc in Structural Engineering (revised)' })).toBeVisible()
+    await expect(page.getByRole('link', { name: `${E2E_FIXTURE_PREFIX}MSc in Structural Engineering (revised)` })).toBeVisible()
 
     // ── Removal is a soft delete ──────────────────────────────────────────
-    await page.getByRole('link', { name: 'MSc in Structural Engineering (revised)' }).click()
+    await page.getByRole('link', { name: `${E2E_FIXTURE_PREFIX}MSc in Structural Engineering (revised)` }).click()
     await page.getByRole('button', { name: 'Remove this credential' }).click()
 
     // Removal returns to the list, so waiting for that navigation is also what
@@ -221,7 +226,7 @@ test.describe('admin access', () => {
     // and read the list back before the delete had committed.
     await page.waitForURL('**/admin/credentials', { timeout: 30_000 })
     await expect(
-      page.getByRole('link', { name: 'MSc in Structural Engineering (revised)' }),
+      page.getByRole('link', { name: `${E2E_FIXTURE_PREFIX}MSc in Structural Engineering (revised)` }),
     ).toHaveCount(0)
   })
 
@@ -237,7 +242,7 @@ test.describe('admin access', () => {
     await page.goto('/admin/career')
     await page.getByRole('link', { name: 'Add a role' }).click()
 
-    await page.getByLabel('Job title').fill('Head of Delivery')
+    await page.getByLabel('Job title').fill(`${E2E_FIXTURE_PREFIX}Head of Delivery`)
     await page.getByLabel('Organisation').selectOption({ index: 1 })
     await page.getByLabel('Started').fill('2015-03-01')
 
@@ -250,10 +255,10 @@ test.describe('admin access', () => {
     )
 
     await page.getByRole('button', { name: 'Add role' }).click()
-    await expect(page.getByRole('status')).toContainText('Saved')
+    await expect(page.locator('.form-notice')).toContainText('Saved')
 
     await page.goto('/admin/career')
-    const row = page.getByRole('row', { name: /Head of Delivery/ })
+    const row = page.getByRole('row', { name: new RegExp(`${E2E_FIXTURE_PREFIX}Head of Delivery`) })
     await expect(row).toBeVisible()
     // The blank line between the two points must not become a third, empty
     // bullet on the public page.
@@ -261,7 +266,7 @@ test.describe('admin access', () => {
     // A current role has no end date and is measured to today.
     await expect(row).toContainText('present')
 
-    await page.getByRole('link', { name: 'Head of Delivery' }).click()
+    await page.getByRole('link', { name: `${E2E_FIXTURE_PREFIX}Head of Delivery` }).click()
 
     const achievements = await page.getByLabel('Achievements').inputValue()
     expect(achievements.split(String.fromCharCode(10))).toEqual([
@@ -271,7 +276,7 @@ test.describe('admin access', () => {
 
     await page.getByRole('button', { name: 'Remove this role' }).click()
     await page.waitForURL('**/admin/career', { timeout: 30_000 })
-    await expect(page.getByRole('link', { name: 'Head of Delivery' })).toHaveCount(0)
+    await expect(page.getByRole('link', { name: `${E2E_FIXTURE_PREFIX}Head of Delivery` })).toHaveCount(0)
   })
 
   /**
@@ -289,7 +294,7 @@ test.describe('admin access', () => {
     await page.goto('/admin/expertise')
     await page.getByRole('link', { name: 'Add a capability' }).click()
 
-    await page.getByLabel('Name').fill('Marine and waterfront works')
+    await page.getByLabel('Name').fill(`${E2E_FIXTURE_PREFIX}Marine and waterfront works`)
     await page.getByLabel('Web address').fill('marine-and-waterfront-works')
     await page.getByLabel('How this is done').fill('Tidal survey first, then sequencing around it.')
 
@@ -298,21 +303,21 @@ test.describe('admin access', () => {
     await evidence.nth(1).check()
 
     await page.getByRole('button', { name: 'Add capability' }).click()
-    await expect(page.getByRole('status')).toContainText('Saved')
+    await expect(page.locator('.form-notice')).toContainText('Saved')
 
     await page.goto('/admin/expertise')
-    const row = page.getByRole('row', { name: /Marine and waterfront works/ })
+    const row = page.getByRole('row', { name: new RegExp(`${E2E_FIXTURE_PREFIX}Marine and waterfront works`) })
     await expect(row).toContainText('2 projects')
 
     // And they survive a reload as the same two, rather than being replaced by
     // whichever one happened to be last.
-    await page.getByRole('link', { name: 'Marine and waterfront works' }).click()
+    await page.getByRole('link', { name: `${E2E_FIXTURE_PREFIX}Marine and waterfront works` }).click()
     const checked = page.getByRole('group', { name: 'Evidence' }).getByRole('checkbox', { checked: true })
     await expect(checked).toHaveCount(2)
 
     await page.getByRole('button', { name: 'Remove this capability' }).click()
     await page.waitForURL('**/admin/expertise', { timeout: 30_000 })
-    await expect(page.getByRole('link', { name: 'Marine and waterfront works' })).toHaveCount(0)
+    await expect(page.getByRole('link', { name: `${E2E_FIXTURE_PREFIX}Marine and waterfront works` })).toHaveCount(0)
   })
 
   /**
@@ -333,7 +338,7 @@ test.describe('admin access', () => {
     await page.getByLabel('Opening line').fill(headline)
     await page.getByLabel('Status').selectOption('PUBLISHED')
     await page.getByRole('button', { name: 'Save' }).click()
-    await expect(page.getByRole('status')).toContainText('Saved')
+    await expect(page.locator('.form-notice')).toContainText('Saved')
 
     // THE assertion. Everything before it is setup.
     await page.goto('/about')
@@ -344,7 +349,7 @@ test.describe('admin access', () => {
     await page.goto('/admin/pages/about')
     await page.getByLabel('Opening line').fill('')
     await page.getByRole('button', { name: 'Save' }).click()
-    await expect(page.getByRole('status')).toContainText('Saved')
+    await expect(page.locator('.form-notice')).toContainText('Saved')
 
     await page.goto('/about')
     await expect(page.getByRole('heading', { level: 1 })).toContainText('I build things that have to last.')
@@ -383,32 +388,38 @@ test.describe('admin access', () => {
     await page.goto('/admin/documents')
     await page.getByRole('link', { name: 'Add a download' }).click()
 
-    await page.getByLabel('Title').fill('Professional profile')
+    await page.getByLabel('Title').fill(`${E2E_FIXTURE_PREFIX}Professional profile`)
     await page.getByLabel('Web address').fill('professional-profile')
     await page.getByRole('button', { name: 'Add download' }).click()
-    await expect(page.getByRole('status')).toContainText('Saved')
+    await expect(page.locator('.form-notice')).toContainText('Saved')
 
     await page.goto('/admin/documents')
-    const row = page.getByRole('row', { name: /Professional profile/ })
+    const row = page.getByRole('row', { name: new RegExp(`${E2E_FIXTURE_PREFIX}Professional profile`) })
     await expect(row).toBeVisible()
     // Flagged, because a published download with no file is a broken promise.
     await expect(row).toContainText('no file')
 
-    await page.getByRole('link', { name: 'Professional profile' }).click()
-    await expect(page.getByRole('heading', { level: 1 })).toContainText('Professional profile')
+    await page.getByRole('link', { name: `${E2E_FIXTURE_PREFIX}Professional profile` }).click()
+    await expect(page.getByRole('heading', { level: 1 })).toContainText(`${E2E_FIXTURE_PREFIX}Professional profile`)
 
     // A rename is not a new version.
-    await page.getByLabel('Title').fill('Professional profile 2026')
+    await page.getByLabel('Title').fill(`${E2E_FIXTURE_PREFIX}Professional profile 2026`)
     await page.getByRole('button', { name: 'Save changes' }).click()
-    await expect(page.getByRole('status')).toContainText('Saved')
+    await expect(page.locator('.form-notice')).toContainText('Saved')
 
     await page.goto('/admin/documents')
-    await expect(page.getByRole('row', { name: /Professional profile 2026/ })).toContainText('1')
+    await expect(page.getByRole('row', { name: new RegExp(`${E2E_FIXTURE_PREFIX}Professional profile 2026`) })).toContainText('1')
 
-    await page.getByRole('link', { name: 'Professional profile 2026' }).click()
+    await page.getByRole('link', { name: `${E2E_FIXTURE_PREFIX}Professional profile 2026` }).click()
     await page.getByRole('button', { name: 'Remove this download' }).click()
     await page.waitForURL('**/admin/documents', { timeout: 30_000 })
-    await expect(page.getByRole('link', { name: 'Professional profile 2026' })).toHaveCount(0)
+    await expect(page.getByRole('link', { name: `${E2E_FIXTURE_PREFIX}Professional profile 2026` })).toHaveCount(0)
+  })
+
+  test('People is Owner-only, and says so', async () => {
+    await page.goto('/admin/people')
+    await expect(page.getByRole('heading', { name: 'People', level: 1 })).toBeVisible()
+    await expect(page.getByText(/Only the Owner can manage accounts/)).toBeVisible()
   })
 
   test('signing out closes the session', async () => {
@@ -418,4 +429,47 @@ test.describe('admin access', () => {
     await page.goto('/admin/enquiries')
     await expect(page).toHaveURL(/\/admin\/sign-in/)
   })
+})
+
+/**
+ * The set-password page, WITHOUT a session.
+ *
+ * ══════════════════════════════════════════════════════════════════════════
+ * This is the fourth route in this codebase that must work for somebody who
+ * cannot sign in, and the previous three each shipped as a lockout: the
+ * sign-in page redirecting to itself, the enrolment page redirecting to
+ * itself, and the enrolment actions refusing the user they existed for.
+ *
+ * An invitation link that bounces to the sign-in page is the same bug again,
+ * and it would be found by the new colleague rather than by us.
+ *
+ * Runs in its own context so no cookie from the journey above can mask it —
+ * which is exactly how this class of defect hides.
+ * ══════════════════════════════════════════════════════════════════════════
+ */
+test('the set-password page renders for someone with no session', async ({ browser }) => {
+  const context = await browser.newContext()
+  const anonymous = await context.newPage()
+
+  try {
+    await anonymous.goto('/admin/set-password/not-a-real-token-but-long-enough')
+
+    await expect(anonymous.getByRole('heading', { name: 'Choose a password' })).toBeVisible()
+    await expect(anonymous).not.toHaveURL(/sign-in/)
+
+    // The form renders for ANY token. Rendering only for valid ones would make
+    // this page an oracle: an attacker could test tokens by watching which
+    // produce a form. It is checked on submission, where every failure returns
+    // the same message.
+    await anonymous.getByLabel('New password').fill('thicket-halyard-cobalt-mango-71')
+    await anonymous.getByLabel('Repeat it').fill('thicket-halyard-cobalt-mango-71')
+    await anonymous.getByRole('button', { name: 'Set password' }).click()
+
+    // Located by class, not by role: Next renders its own empty
+    // `role="alert"` route announcer on every page, so the role alone matches
+    // two elements and fails strict mode.
+    await expect(anonymous.locator('.form-error')).toContainText(/not valid/i)
+  } finally {
+    await context.close()
+  }
 })

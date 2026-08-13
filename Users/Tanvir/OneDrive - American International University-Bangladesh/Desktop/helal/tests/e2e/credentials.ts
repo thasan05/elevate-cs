@@ -41,3 +41,15 @@ export const E2E_USER_PASSWORD = 'thicket-halyard-cobalt-mango-71'
  */
 export const E2E_ENQUIRY_EMAIL = 'e2e-enquirer@ahrr.test'
 export const E2E_ENQUIRY_ORGANISATION = 'Ministry of Housing and Public Works'
+
+/**
+ * Prefix on every row the CRUD tests create.
+ *
+ * Provisioning deletes anything carrying it before each run, so a suite that
+ * failed halfway does not poison the next one with duplicate names — which
+ * surfaces as a strict-mode violation blaming whichever test runs first.
+ *
+ * It is also a readable marker in a development database: anything starting
+ * with this was made by the tests and can be removed without thought.
+ */
+export const E2E_FIXTURE_PREFIX = 'E2E '

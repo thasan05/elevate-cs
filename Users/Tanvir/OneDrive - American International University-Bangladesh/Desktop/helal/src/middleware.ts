@@ -36,7 +36,14 @@ const UNAUTHENTICATED_ADMIN_PATHS = new Set([
 ])
 
 function isUnauthenticatedAdminPath(pathname: string): boolean {
-  return UNAUTHENTICATED_ADMIN_PATHS.has(pathname) || pathname.startsWith('/api/auth/')
+  return (
+    UNAUTHENTICATED_ADMIN_PATHS.has(pathname) ||
+    // Prefixed rather than exact: the token is in the path. Somebody setting
+    // a password by definition has no session, so requiring one here would
+    // redirect them to the sign-in page they cannot yet use.
+    pathname.startsWith('/admin/set-password/') ||
+    pathname.startsWith('/api/auth/')
+  )
 }
 
 /**

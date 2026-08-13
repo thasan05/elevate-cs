@@ -197,6 +197,13 @@ test.describe('admin access', () => {
     await page.getByLabel('Still in progress').check()
     await expect(page.getByLabel('Year completed')).toBeDisabled()
 
+    // Saved WHILE in progress, which is the case that matters: the end-year
+    // field is disabled, so it posts nothing at all rather than an empty
+    // string. Unchecking the box before saving — as this test originally did —
+    // walked straight past the bug.
+    await page.getByRole('button', { name: 'Save changes' }).click()
+    await expect(page.getByRole('status')).toContainText('Saved')
+
     await page.getByLabel('Still in progress').uncheck()
     await page.getByLabel('Title').fill('MSc in Structural Engineering (revised)')
     await page.getByRole('button', { name: 'Save changes' }).click()
@@ -216,6 +223,55 @@ test.describe('admin access', () => {
     await expect(
       page.getByRole('link', { name: 'MSc in Structural Engineering (revised)' }),
     ).toHaveCount(0)
+  })
+
+  /**
+   * Career, where the round trip is the risk.
+   *
+   * Achievements are typed as lines in a textarea, stored as separate rows,
+   * and reassembled into a textarea to edit again. Every one of those steps is
+   * a place for a line to be dropped, reordered or duplicated, and none of it
+   * is visible to a typecheck.
+   */
+  test('adds a career role and round-trips its achievements', async () => {
+    await page.goto('/admin/career')
+    await page.getByRole('link', { name: 'Add a role' }).click()
+
+    await page.getByLabel('Job title').fill('Head of Delivery')
+    await page.getByLabel('Organisation').selectOption({ index: 1 })
+    await page.getByLabel('Started').fill('2015-03-01')
+
+    // Ticking "current" must take the end date away, not just refuse it later.
+    await page.getByLabel('This is a current role').check()
+    await expect(page.getByLabel('Ended')).toBeDisabled()
+
+    await page.getByLabel('Achievements').fill(
+      ['Delivered 12 buildings across three districts.', '', 'Cut rework by a third.'].join(String.fromCharCode(10)),
+    )
+
+    await page.getByRole('button', { name: 'Add role' }).click()
+    await expect(page.getByRole('status')).toContainText('Saved')
+
+    await page.goto('/admin/career')
+    const row = page.getByRole('row', { name: /Head of Delivery/ })
+    await expect(row).toBeVisible()
+    // The blank line between the two points must not become a third, empty
+    // bullet on the public page.
+    await expect(row).toContainText('2')
+    // A current role has no end date and is measured to today.
+    await expect(row).toContainText('present')
+
+    await page.getByRole('link', { name: 'Head of Delivery' }).click()
+
+    const achievements = await page.getByLabel('Achievements').inputValue()
+    expect(achievements.split(String.fromCharCode(10))).toEqual([
+      'Delivered 12 buildings across three districts.',
+      'Cut rework by a third.',
+    ])
+
+    await page.getByRole('button', { name: 'Remove this role' }).click()
+    await page.waitForURL('**/admin/career', { timeout: 30_000 })
+    await expect(page.getByRole('link', { name: 'Head of Delivery' })).toHaveCount(0)
   })
 
   test('signing out closes the session', async () => {

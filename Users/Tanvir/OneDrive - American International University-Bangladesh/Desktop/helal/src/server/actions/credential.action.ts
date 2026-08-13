@@ -30,14 +30,23 @@ const credentialSchema = z
     title: z.string().trim().min(1, 'A title is required.').max(200),
     institution: z.string().trim().min(1, 'Name the awarding institution.').max(200),
 
-    // `''` is what an empty number input posts, and it must mean "unset"
-    // rather than failing validation with "expected number, received string".
+    /*
+     * Three states, not two: a number, an empty string, and ABSENT.
+     *
+     * `''` is what an empty number input posts. Absent is what a DISABLED one
+     * posts — and `yearEnd` disables itself whenever the credential is marked
+     * in progress, which is precisely when it is most likely to be saved.
+     * Without `.optional()` that save fails as "Invalid input" against a field
+     * the editor cannot reach to correct.
+     */
     yearStart: z
       .union([z.literal(''), z.coerce.number().int().min(1950).max(currentYear + 10)])
-      .transform((value) => (value === '' ? null : value)),
+      .optional()
+      .transform((value) => (value === undefined || value === '' ? null : value)),
     yearEnd: z
       .union([z.literal(''), z.coerce.number().int().min(1950).max(currentYear + 10)])
-      .transform((value) => (value === '' ? null : value)),
+      .optional()
+      .transform((value) => (value === undefined || value === '' ? null : value)),
 
     // An unchecked checkbox posts nothing at all, so absence is false.
     isInProgress: z

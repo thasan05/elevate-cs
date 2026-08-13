@@ -2,6 +2,8 @@ import 'server-only'
 
 import { db } from '@/server/db/client'
 
+import { isAdminScope, type ViewerScope } from './scope'
+
 /**
  * Sectors, districts and organisations.
  *
@@ -66,6 +68,25 @@ export async function listClientOrganisations() {
       logoMediaId: true,
       logoUsageRights: true,
     },
+    orderBy: { name: 'asc' },
+  })
+}
+
+/**
+ * Every organisation, for the admin's select menus.
+ *
+ * Distinct from `listClientOrganisations`, which is a PUBLIC read and
+ * deliberately narrow: it returns only clients with published, cleared work,
+ * because it feeds a public filter. Reusing it in the admin would silently
+ * hide every employer from the career form and make it impossible to record a
+ * role at a firm whose projects are not yet cleared — which is most of them.
+ */
+export async function listAllOrganisations(scope: ViewerScope) {
+  if (!isAdminScope(scope)) throw new Error('listAllOrganisations requires an admin scope')
+
+  return db.organisation.findMany({
+    where: { deletedAt: null },
+    select: { id: true, name: true, shortName: true, orgType: true },
     orderBy: { name: 'asc' },
   })
 }

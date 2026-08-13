@@ -2,7 +2,7 @@ import 'server-only'
 
 import { db } from '@/server/db/client'
 
-import { PUBLIC_SCOPE, visibleWhere, type ViewerScope } from './scope'
+import { isAdminScope, PUBLIC_SCOPE, visibleWhere, type ViewerScope } from './scope'
 
 /**
  * Career repository.
@@ -76,3 +76,47 @@ export async function listCareerRoles(scope: ViewerScope = PUBLIC_SCOPE) {
 }
 
 export type CareerRole = Awaited<ReturnType<typeof listCareerRoles>>[number]
+
+/**
+ * Admin listing — every role, drafts included.
+ *
+ * Newest first, matching the public timeline. A career is read from now
+ * backwards, and an admin list ordered differently from the page it produces
+ * makes reordering guesswork.
+ */
+export async function listCareerRolesForAdmin(scope: ViewerScope) {
+  if (!isAdminScope(scope)) throw new Error('listCareerRolesForAdmin requires an admin scope')
+
+  const roles = await db.careerRole.findMany({
+    where: { deletedAt: null },
+    select: {
+      id: true,
+      title: true,
+      secondaryTitle: true,
+      startDate: true,
+      endDate: true,
+      isCurrent: true,
+      status: true,
+      sortRank: true,
+      organisation: { select: { name: true, shortName: true } },
+      _count: { select: { achievements: true } },
+    },
+    orderBy: { startDate: 'desc' },
+  })
+
+  return roles.map((role) => ({
+    ...role,
+    durationMonths: durationInMonths(role.startDate, role.endDate),
+  }))
+}
+
+export async function getCareerRoleForAdmin(scope: ViewerScope, id: string) {
+  if (!isAdminScope(scope)) throw new Error('getCareerRoleForAdmin requires an admin scope')
+
+  return db.careerRole.findFirst({
+    where: { id, deletedAt: null },
+    include: { achievements: { orderBy: { sortRank: 'asc' } } },
+  })
+}
+
+export type AdminCareerRole = NonNullable<Awaited<ReturnType<typeof getCareerRoleForAdmin>>>

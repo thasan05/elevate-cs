@@ -12,6 +12,23 @@ import { defineConfig, devices } from '@playwright/test'
 
 const BASE_URL = process.env.PLAYWRIGHT_BASE_URL ?? 'http://localhost:3000'
 
+/**
+ * The port the suite starts its own server on, taken from BASE_URL.
+ *
+ * ── WHY THIS IS DERIVED RATHER THAN HARD-CODED ───────────────────────────
+ * `reuseExistingServer` attaches to whatever is already listening on the
+ * port — including a DIFFERENT PROJECT's dev server. That is not theoretical:
+ * an unrelated site was running on 3000, the accessibility suite happily
+ * audited it, and reported thirteen contrast failures against markup this
+ * repository has never contained. Half an hour went into "which change broke
+ * the landing page" before the class names gave it away.
+ *
+ * Passing the port through means `PLAYWRIGHT_BASE_URL=http://localhost:3100`
+ * both points the tests somewhere else AND starts the server there, so the two
+ * cannot drift apart.
+ */
+const PORT = new URL(BASE_URL).port === '' ? '3000' : new URL(BASE_URL).port
+
 export default defineConfig({
   testDir: './tests',
   fullyParallel: true,
@@ -74,7 +91,7 @@ export default defineConfig({
   ],
 
   webServer: {
-    command: 'pnpm start',
+    command: `pnpm exec next start --port ${PORT}`,
     url: BASE_URL,
     reuseExistingServer: !process.env.CI,
     timeout: 120_000,

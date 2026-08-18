@@ -473,3 +473,46 @@ test('the set-password page renders for someone with no session', async ({ brows
     await context.close()
   }
 })
+
+/**
+ * Forgotten password.
+ *
+ * The sign-in page has linked here since it was written, and until now the
+ * link went nowhere — which meant a forgotten password was an unrecoverable
+ * account. Two properties are worth asserting:
+ *
+ *   1. It renders with NO session. Fifth route in this codebase that has to,
+ *      and the first three shipped as lockouts.
+ *
+ *   2. It says the same thing for a real address and an invented one. A form
+ *      that answers "no account with that address" is an account enumerator,
+ *      and the editors of this site are named on its public pages — a short
+ *      list to guess and a useful one to confirm.
+ */
+test('forgotten password works without a session and does not confirm addresses', async ({ browser }) => {
+  const context = await browser.newContext()
+  const anonymous = await context.newPage()
+
+  try {
+    await anonymous.goto('/admin/sign-in')
+    await anonymous.getByRole('link', { name: 'Forgotten your password?' }).click()
+
+    await expect(anonymous.getByRole('heading', { name: 'Forgotten password' })).toBeVisible()
+    await expect(anonymous).not.toHaveURL(/sign-in/)
+
+    // An address that certainly has no account.
+    await anonymous.getByLabel('Email address').fill('nobody-at-all@example.invalid')
+    await anonymous.getByRole('button', { name: 'Send a reset link' }).click()
+    const forUnknown = await anonymous.locator('.form-notice').innerText()
+
+    // And the real one.
+    await anonymous.goto('/admin/forgot-password')
+    await anonymous.getByLabel('Email address').fill(E2E_USER_EMAIL)
+    await anonymous.getByRole('button', { name: 'Send a reset link' }).click()
+    const forKnown = await anonymous.locator('.form-notice').innerText()
+
+    expect(forKnown).toBe(forUnknown)
+  } finally {
+    await context.close()
+  }
+})

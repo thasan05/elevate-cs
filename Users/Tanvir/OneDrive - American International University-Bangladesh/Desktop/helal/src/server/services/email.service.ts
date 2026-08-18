@@ -100,3 +100,46 @@ export async function sendEnquiryAcknowledgement(input: EnquiryInput): Promise<v
     logger.warn('acknowledgement delivery failed', { providerError: error })
   }
 }
+
+/**
+ * Password reset link.
+ *
+ * ── SENT ONLY WHEN THE ACCOUNT EXISTS, BUT NEVER SAID SO ─────────────────
+ * The caller returns the same message either way. This function is reached
+ * only for a real account, which means the DIFFERENCE IN TIMING is the leak to
+ * worry about, not the message — so the caller schedules it with `after()` and
+ * the response goes out before the mail provider is touched at all.
+ *
+ * The link is the credential. It is short-lived and single-use, and the body
+ * says so, because a reset link forwarded to a colleague "in case you need it"
+ * is a shared password by another name.
+ */
+export async function sendPasswordResetEmail(input: {
+  to: string
+  name: string
+  url: string
+}): Promise<void> {
+  const { error } = await resend.emails.send({
+    from: serverEnv.EMAIL_FROM,
+    to: input.to,
+    subject: 'Reset your password',
+    text: [
+      `${input.name},`,
+      '',
+      'Somebody asked to reset the password on your account for the site admin.',
+      '',
+      input.url,
+      '',
+      'The link works once and expires in 30 minutes.',
+      '',
+      'If this was not you, no action is needed — the link cannot be used without',
+      'this email, and your current password still works. Tell whoever runs the',
+      'site if you get these unexpectedly.',
+    ].join('\n'),
+  })
+
+  if (error !== null) {
+    logger.error('password reset email failed', error, { to: input.to })
+    throw new ExternalServiceError('resend', error.message)
+  }
+}

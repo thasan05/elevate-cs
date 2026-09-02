@@ -30,6 +30,24 @@ const nextConfig: NextConfig = {
   reactStrictMode: true,
   poweredByHeader: false,
 
+  /*
+   * Left for Node to require at runtime instead of being bundled.
+   *
+   * `@libsql/client` reaches the hosted database over HTTP, but its Node entry
+   * also pulls in the native `libsql` package for local-file support. That
+   * package requires its platform binary dynamically, so webpack tries to
+   * resolve the whole directory and fails on the LICENSE and README inside it:
+   *
+   *   Module parse failed: Unexpected token (1:4)
+   *   > MIT License
+   *
+   * Which reads as a syntax error in a text file and says nothing about the
+   * cause. Marking these external is the documented answer for a package with
+   * native or dynamic requires, and costs nothing: they are server-only and
+   * never belonged in a client bundle.
+   */
+  serverExternalPackages: ['@prisma/adapter-libsql', '@libsql/client', 'libsql'],
+
   // A build must never ship with type or lint errors suppressed. These two
   // flags exist only to be explicitly set to `false`, because the defaults
   // are easy to loosen under deadline pressure and hard to notice afterwards.

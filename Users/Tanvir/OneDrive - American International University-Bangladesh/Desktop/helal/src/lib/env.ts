@@ -44,12 +44,20 @@ const secret = (minLength = 32) =>
  * scheduled task or a service is rarely where anyone expects — and the failure
  * is an empty database rather than an error.
  */
-const sqliteUrl = z
+const databaseUrl = z
   .string()
   .min(1)
-  .refine((v) => v.startsWith('file:'), {
-    message: 'must be a file: path, for example file:../data/site.db',
-  })
+  .refine(
+    (v) =>
+      v.startsWith('file:') ||
+      v.startsWith('libsql://') ||
+      v.startsWith('https://') ||
+      v.startsWith('wss://'),
+    {
+      message:
+        'must be file:../data/site.db for a local database, or a libsql:// URL for hosted Turso',
+    },
+  )
 
 /**
  * An RFC 5322 "mailbox": either a bare address, or a display name followed by
@@ -83,13 +91,27 @@ const serverSchema = z.object({
 
   /* Database ------------------------------------------------------------- */
   //
-  // One file, relative to the `prisma/` directory — that is where Prisma
-  // resolves a `file:` datasource from, not from the project root.
+  // Either a local file or hosted libSQL.
   //
-  // There is no second connection string. `DIRECT_DATABASE_URL` existed
-  // because Prisma Migrate cannot run through a transaction pooler; with no
-  // server there is no pooler, and nothing to work around.
-  DATABASE_URL: sqliteUrl,
+  // A `file:` path is relative to the `prisma/` directory, which is where
+  // Prisma resolves it from — not from the project root. So
+  // `file:../data/site.db` means `data/site.db`.
+  //
+  // Anything on a serverless platform must be the hosted form: Vercel's
+  // filesystem is read-only apart from `/tmp`, and its instances are
+  // short-lived, so a file database there loses every write.
+  DATABASE_URL: databaseUrl,
+
+  /*
+   * Required with a hosted URL, absent with a file.
+   *
+   * Cross-checked below rather than merely marked optional. A remote URL with
+   * no token connects and then fails at the FIRST QUERY — in a serverless
+   * deployment that means the build succeeds, the pages render, and every read
+   * returns 500, which reads as a code defect rather than a missing variable.
+   * Failing at startup with the variable named is worth the extra rule.
+   */
+  DATABASE_AUTH_TOKEN: z.string().min(1).optional(),
 
   /* Authentication -------------------------------------------------------- */
   AUTH_SECRET: secret(32),
@@ -134,6 +156,32 @@ const serverSchema = z.object({
   SENTRY_DSN: z.string().url().optional(),
   LOG_LEVEL: z.enum(['debug', 'info', 'warn', 'error']).default('info'),
 })
+  /*
+   * A hosted database needs its token, and a local file must not have one.
+   *
+   * Checked here rather than left to the connection because the failure is
+   * otherwise invisible until the first query — on a serverless deployment
+   * that means a green build, rendered pages, and every read returning 500.
+   *
+   * The reverse is flagged too: a token beside a `file:` URL means somebody
+   * changed the URL back and left the token behind, and the next person will
+   * reasonably believe they are looking at the hosted database.
+   */
+  .refine(
+    (env) => !env.DATABASE_URL.startsWith('file:') || env.DATABASE_AUTH_TOKEN === undefined,
+    {
+      path: ['DATABASE_AUTH_TOKEN'],
+      message:
+        'set alongside a local file: database. Remove it, or point DATABASE_URL at the hosted one.',
+    },
+  )
+  .refine(
+    (env) => env.DATABASE_URL.startsWith('file:') || env.DATABASE_AUTH_TOKEN !== undefined,
+    {
+      path: ['DATABASE_AUTH_TOKEN'],
+      message: 'is required with a hosted libsql:// database. Get it from the Turso dashboard.',
+    },
+  )
 
 const clientSchema = z.object({
   NEXT_PUBLIC_SITE_URL: z.string().url(),

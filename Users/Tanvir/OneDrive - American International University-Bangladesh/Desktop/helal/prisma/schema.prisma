@@ -32,7 +32,10 @@
 
 generator client {
   provider        = "prisma-client-js"
-  previewFeatures = ["postgresqlExtensions", "relationJoins"]
+  // `postgresqlExtensions` was here and is meaningless on SQLite — a leftover
+  // from the move that Prisma accepts silently rather than warning about.
+  // `relationJoins` likewise only affects the Postgres and MySQL connectors.
+  previewFeatures = ["driverAdapters"]
 }
 
 datasource db {

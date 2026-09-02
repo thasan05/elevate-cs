@@ -90,3 +90,17 @@ export async function listAllOrganisations(scope: ViewerScope) {
     orderBy: { name: 'asc' },
   })
 }
+
+/** Sectors, for the reference screen. Ordered as they appear on the site. */
+export async function listSectorsForAdmin(scope: ViewerScope) {
+  if (!isAdminScope(scope)) throw new Error('listSectorsForAdmin requires an admin scope')
+
+  return db.sector.findMany({ where: { deletedAt: null }, orderBy: { sortRank: 'asc' } })
+}
+
+/** Districts, grouped the way Bangladesh is actually addressed: division first. */
+export async function listDistrictsForAdmin(scope: ViewerScope) {
+  if (!isAdminScope(scope)) throw new Error('listDistrictsForAdmin requires an admin scope')
+
+  return db.district.findMany({ orderBy: [{ division: 'asc' }, { name: 'asc' }] })
+}

@@ -50,6 +50,11 @@ const NAV_SECTIONS: { heading: string; items: NavItem[] }[] = [
     heading: 'Administration',
     items: [
       { label: 'Trash', href: '/admin/trash' },
+      // Organisations, sectors and districts. Written a handful of times a
+      // year, so it sits under Administration rather than competing with the
+      // content sections for attention — but it MUST be reachable, because
+      // both the project and career forms are dead ends without it.
+      { label: 'Reference data', href: '/admin/reference' },
       // Permission and consent fields are Owner-only, so the screens that
       // manage them are too. Hiding a link is presentation, not security —
       // every route re-checks via `requireRole`.

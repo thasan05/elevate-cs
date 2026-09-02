@@ -4,6 +4,7 @@
   "//region": "Functions and the database MUST share a region near Dhaka. A US default adds ~250ms to every uncached query and silently destroys the INP budget, while every dashboard stays green. Verify the database provider offers the same region before changing this. (04-TECHNICAL-ARCHITECTURE.md §1.3, risk 6)",
   "regions": ["bom1"],
 
+  "//crons": "One entry per job in `src/server/jobs`. A path with no matching job returns 400 and Vercel reports a failing cron for ever — the `refresh-role-durations` entry outlived its job by exactly one commit, which is how this note came to be here.",
   "crons": [
     {
       "//": "Scheduled publishing. Five minutes is the worst-case delay between a chosen publish time and the content appearing — tight enough that a talk announcement is never visibly late.",
@@ -14,11 +15,6 @@
       "//": "Trash purge, 30 days. Overnight in Dhaka (02:00 BST = 20:00 UTC), so a long-running purge never competes with an editor's session.",
       "path": "/api/cron/purge-trash",
       "schedule": "0 20 * * *"
-    },
-    {
-      "//": "Career durations. The timeline encodes tenure as block height, so a current role must not render shorter than it is.",
-      "path": "/api/cron/refresh-role-durations",
-      "schedule": "30 20 * * *"
     },
     {
       "//": "Enquiry retention, 24 months. This implements a commitment the Privacy page makes — a stated retention period the system stops honouring is worse than making no claim.",

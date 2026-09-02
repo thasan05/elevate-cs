@@ -46,6 +46,12 @@ export default async function ProjectsPage({
         </p>
       </header>
 
+      <p className="admin-actions">
+        <Link href="/admin/projects/new" className="button-primary">
+          New project
+        </Link>
+      </p>
+
       {/* GET form: filter state ends up in the URL, so a filtered view is
           shareable and survives a refresh. No client JavaScript needed. */}
       <form method="get" className="filter-bar" role="search">

@@ -9,7 +9,7 @@ import { logger } from '@/lib/logger'
 import { requireAdminAction } from '@/server/auth/guard'
 import { db } from '@/server/db/client'
 import { assertMayWriteFields, OWNER_ONLY_FIELDS } from '@/server/repositories/scope'
-import { buildDiff, recordAuditInTransaction } from '@/server/services/audit.service'
+import { buildDiff, recordAudit, recordAuditInTransaction } from '@/server/services/audit.service'
 import { publishProject, translateGovernanceError, unpublishProject } from '@/server/services/publish.service'
 
 /**
@@ -368,4 +368,127 @@ function stringifyDetails(details: Record<string, unknown>): Record<string, stri
     if (typeof value === 'string') output[key] = value
   }
   return output
+}
+
+/**
+ * Creating a project.
+ *
+ * ── WHY THIS IS SEPARATE FROM `saveProjectAction` ────────────────────────
+ * That one is update-only by design: it demands an `id` and an
+ * `expectedUpdatedAt` so two people editing the same sheet cannot silently
+ * overwrite each other. Neither exists yet at creation, and loosening the
+ * schema to make them optional would weaken the lock on every edit for the
+ * sake of one that does not need it.
+ *
+ * This asks only for what a project cannot exist without — a name, a web
+ * address, and the three relations. Everything else is added on the edit
+ * screen, which is also where the publication permissions live.
+ *
+ * A new project is always a DRAFT. There is no option to publish from here:
+ * publication requires written client clearance, and a form that could do both
+ * at once invites doing it without thinking.
+ */
+const createSchema = z.object({
+  name: z.string().trim().min(2, 'A project name is required.').max(200),
+  slug: z
+    .string()
+    .trim()
+    .toLowerCase()
+    .min(1, 'A web address is required.')
+    .max(120)
+    .regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/, 'Lowercase letters, numbers and hyphens only.'),
+  sectorId: z.string().uuid('Choose a sector.'),
+  clientOrgId: z.string().uuid('Choose the client.'),
+  districtId: z.string().uuid('Choose the district.'),
+  sheetTier: z.enum(['FLAGSHIP', 'RECORD']),
+  yearStart: z
+    .union([z.literal(''), z.coerce.number().int().min(1950).max(2100)])
+    .optional()
+    .transform((value) => (value === undefined || value === '' ? null : value)),
+})
+
+export type CreateProjectResult =
+  | { ok: true; id: string }
+  | { ok: false; message: string; fieldErrors?: Record<string, string> }
+
+export async function createProjectAction(formData: FormData): Promise<CreateProjectResult> {
+  const { session, scope } = await requireAdminAction()
+
+  if (session.role !== 'OWNER' && session.role !== 'EDITOR') {
+    return { ok: false, message: 'Your account cannot create projects.' }
+  }
+
+  const parsed = createSchema.safeParse(Object.fromEntries(formData))
+
+  if (!parsed.success) {
+    const fieldErrors: Record<string, string> = {}
+    for (const issue of parsed.error.issues) {
+      const field = issue.path[0]
+      if (typeof field === 'string' && fieldErrors[field] === undefined) {
+        fieldErrors[field] = issue.message
+      }
+    }
+    return { ok: false, message: 'Some fields need attention.', fieldErrors }
+  }
+
+  const input = parsed.data
+
+  // Checked before the write so a collision reads as a sentence rather than as
+  // a unique-index violation. The partial index is still the guarantee — and
+  // it deliberately permits reusing the slug of a soft-deleted project, which
+  // is why this only looks at live rows.
+  const clash = await db.project.findFirst({
+    where: { slug: input.slug, locale: 'en', deletedAt: null },
+    select: { id: true },
+  })
+
+  if (clash !== null) {
+    return {
+      ok: false,
+      message: 'Another project already uses that web address.',
+      fieldErrors: { slug: 'Already in use.' },
+    }
+  }
+
+  const created = await db.project.create({
+    data: {
+      name: input.name,
+      slug: input.slug,
+      sectorId: input.sectorId,
+      clientOrgId: input.clientOrgId,
+      districtId: input.districtId,
+      sheetTier: input.sheetTier,
+      yearStart: input.yearStart,
+      // Explicit, not defaulted. A project arrives unpublished and without
+      // permission, which is the only safe starting state for a portfolio
+      // containing defence work.
+      status: 'DRAFT',
+      textPermission: 'PENDING',
+      imageryPermission: 'PENDING',
+      sortRank: 'a0',
+    },
+    select: { id: true },
+  })
+
+  await recordAudit(scope, {
+    action: 'CREATE',
+    entityType: 'Project',
+    entityId: created.id,
+    diff: { status: { before: null, after: 'DRAFT' } },
+  })
+
+  revalidatePath('/admin/projects')
+
+  /*
+   * Straight to the edit screen.
+   *
+   * Creating a project is the beginning of the job, not the end of it — the
+   * narrative, the media and the permissions are all still to come. Returning
+   * "Saved." and leaving the operator on an empty form would make them go and
+   * find the row they just made.
+   *
+   * `redirect` signals by throwing, so nothing after it runs and the declared
+   * return type is unreachable rather than wrong.
+   */
+  redirect(`/admin/projects/${created.id}`)
 }

@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { motion } from "framer-motion";
 import { ArrowLeft, Zap } from "lucide-react";
 
@@ -19,14 +20,14 @@ export default function NotFound() {
           transition={{ duration: 0.5, ease: [0.19, 1, 0.22, 1] }}
           className="flex justify-center mb-10"
         >
-          <a href="/" className="flex items-center gap-2.5 group">
+          <Link href="/" className="flex items-center gap-2.5 group">
             <div className="w-8 h-8 rounded-lg bg-indigo-500/20 border border-indigo-500/30 flex items-center justify-center">
               <Zap className="w-4 h-4 text-indigo-400" />
             </div>
             <span className="font-bold text-white">
               Elevate<span className="text-indigo-400">CS</span>
             </span>
-          </a>
+          </Link>
         </motion.div>
 
         {/* 404 */}
@@ -52,13 +53,13 @@ export default function NotFound() {
             Head back to ElevateCS and explore what&apos;s waiting for you.
           </p>
 
-          <a
+          <Link
             href="/"
             className="inline-flex items-center gap-2 px-6 py-3 bg-indigo-500 hover:bg-indigo-600 text-white text-sm font-semibold rounded-xl transition-colors shadow-lg shadow-indigo-500/25"
           >
             <ArrowLeft className="w-4 h-4" />
             Back to Home
-          </a>
+          </Link>
         </motion.div>
       </div>
     </div>

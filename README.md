@@ -25,7 +25,7 @@ Shared UI touches include a command menu (`CommandMenu`), cursor glow effect, ma
 
 ## Tech Stack
 
-- [Next.js 14](https://nextjs.org/) (App Router) + TypeScript
+- [Next.js 15](https://nextjs.org/) (App Router) + React 19 + TypeScript
 - Tailwind CSS + `tailwindcss-animate`
 - Radix UI primitives (dialog, dropdown menu, tabs)
 - Framer Motion for animation
